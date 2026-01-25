@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tor Browser</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            overflow: hidden;
+        }
+
+        .header {
+            background: #16213e;
+            padding: 10px 15px;
+            border-bottom: 2px solid #7c3aed;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .logo {
+            font-size: 18px;
+            font-weight: bold;
+            color: #7c3aed;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .onion-icon {
+            width: 28px;
+            height: 28px;
+            background: #7c3aed;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+        }
+
+        .status {
+            margin-left: auto;
+            padding: 5px 12px;
+            border-radius: 15px;
+            font-size: 12px;
+            background: #ef4444;
+            color: white;
+        }
+
+        .status.connected {
+            background: #10b981;
+        }
+
+        .nav-bar {
+            background: #0f3460;
+            padding: 10px 15px;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .nav-btn {
+            background: #16213e;
+            border: 1px solid #7c3aed;
+            color: #eee;
+            padding: 8px 14px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+            min-width: 40px;
+        }
+
+        .nav-btn:hover:not(:disabled) {
+            background: #7c3aed;
+        }
+
+        .nav-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .url-bar {
+            flex: 1;
+            background: #16213e;
+            border: 1px solid #7c3aed;
+            color: #eee;
+            padding: 10px 15px;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+
+        .url-bar:focus {
+            outline: none;
+            border-color: #a78bfa;
+        }
+
+        .action-btn {
+            background: #7c3aed;
+            border: none;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .action-btn:hover {
+            background: #6d28d9;
+        }
+    </style>
+</head>
+<body>
+<div class="header">
+    <div class="logo">
+        <div class="onion-icon">🧅</div>
+        Tor Browser
+    </div>
+    <div class="status" id="status">● Not Connected</div>
+</div>
+
+<div class="nav-bar">
+    <button class="nav-btn" id="backBtn" disabled>←</button>
+    <button class="nav-btn" id="forwardBtn" disabled>→</button>
+    <button class="nav-btn" id="reloadBtn">⟳</button>
+    <input type="text" class="url-bar" id="urlBar" placeholder="Search or enter address">
+    <button class="action-btn" id="dashboardBtn">📊 Dashboard</button>
+</div>
+
+<script src="renderer.js"></script>
+</body>
+</html>
