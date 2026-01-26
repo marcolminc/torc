@@ -24,7 +24,8 @@
             border-bottom: 2px solid #7c3aed;
             display: flex;
             align-items: center;
-            gap: 10px;
+            justify-content: space-between;
+            -webkit-app-region: drag;
         }
 
         .logo {
@@ -48,16 +49,178 @@
         }
 
         .status {
-            margin-left: auto;
             padding: 5px 12px;
             border-radius: 15px;
             font-size: 12px;
-            background: #ef4444;
-            color: white;
+            background: rgba(239, 68, 68, 0.1); /* Subtle red background */
+            color: #ef4444; /* Red text */
+            border: 1px solid #ef4444;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            -webkit-app-region: no-drag;
+        }
+
+        .status::before {
+            content: "";
+            width: 8px;
+            height: 8px;
+            background: #ef4444; /* Red dot */
+            border-radius: 50%;
+            display: inline-block;
+            box-shadow: 0 0 5px #ef4444;
         }
 
         .status.connected {
-            background: #10b981;
+            background: rgba(16, 185, 129, 0.1); /* Subtle green background */
+            color: #10b981; /* Green text */
+            border: 1px solid #10b981;
+        }
+
+        .status.connected::before {
+            background: #10b981; /* Bright green dot */
+            box-shadow: 0 0 8px #10b981;
+            animation: pulse-green 2s infinite;
+        }
+
+        @keyframes pulse-green {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+
+        .tor-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-left: 20px;
+            -webkit-app-region: no-drag;
+        }
+
+        .tor-btn {
+            background: #059669;
+            border: none;
+            color: white;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.2s;
+        }
+
+        .tor-btn:hover {
+            background: #047857;
+        }
+
+        .tor-btn.tor-active {
+            background: #dc2626;
+        }
+
+        .tor-btn.tor-active:hover {
+            background: #b91c1c;
+        }
+
+        .tor-btn:disabled {
+            background: #4b5563;
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+
+        .circuit-display {
+            padding: 6px 10px;
+            background: rgba(124, 58, 237, 0.1);
+            border-radius: 4px;
+            font-size: 12px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 250px;
+            border: 1px solid rgba(124, 58, 237, 0.3);
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .circuit-display:hover {
+            background: rgba(124, 58, 237, 0.2);
+        }
+
+        .security-panel {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-left: auto;
+            padding-left: 10px;
+            border-left: 1px solid rgba(124, 58, 237, 0.3);
+            -webkit-app-region: no-drag;
+        }
+
+        .security-label {
+            font-size: 12px;
+            color: #a5b4fc;
+        }
+
+        .security-btn {
+            background: #374151;
+            border: none;
+            color: #d1d5db;
+            padding: 4px 8px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 11px;
+            transition: all 0.2s;
+        }
+
+        .security-btn:hover {
+            background: #4b5563;
+        }
+
+        .security-btn.active {
+            background: #7c3aed;
+            color: white;
+        }
+
+        .clear-btn {
+            background: #f59e0b;
+            border: none;
+            color: white;
+            padding: 4px 8px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 11px;
+            transition: all 0.2s;
+        }
+
+        .clear-btn:hover {
+            background: #d97706;
+        }
+
+        .window-controls {
+            display: flex;
+            gap: 0;
+            margin-left: 20px;
+            -webkit-app-region: no-drag;
+        }
+
+        .window-control-btn {
+            width: 46px;
+            height: 32px;
+            border: none;
+            background: transparent;
+            color: #eee;
+            cursor: pointer;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s;
+        }
+
+        .window-control-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .window-control-btn.close:hover {
+            background: #e81123;
         }
 
         .nav-bar {
@@ -118,23 +281,386 @@
         .action-btn:hover {
             background: #6d28d9;
         }
+
+        /* Dashboard Modal Styles */
+        .dashboard-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(10px);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .dashboard-modal.active {
+            display: flex;
+        }
+
+        .dashboard-content {
+            background: #1a1a2e;
+            border: 2px solid #7c3aed;
+            border-radius: 12px;
+            padding: 25px;
+            width: 800px;
+            max-width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            position: relative;
+        }
+
+        .dashboard-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+        }
+
+        .dashboard-title {
+            font-size: 24px;
+            color: #a78bfa;
+            font-weight: bold;
+        }
+
+        .close-dashboard {
+            background: #ef4444;
+            border: none;
+            color: white;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .close-dashboard:hover {
+            background: #dc2626;
+            transform: scale(1.1);
+        }
+
+        .dashboard-sections {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+        }
+
+        .dashboard-section {
+            background: #0f3460;
+            border-radius: 8px;
+            padding: 20px;
+            border: 1px solid #374151;
+        }
+
+        .section-title {
+            font-size: 16px;
+            color: #a78bfa;
+            margin-bottom: 15px;
+            font-weight: bold;
+        }
+
+        /* Tor Controls */
+        .tor-controls-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .dashboard-btn {
+            padding: 10px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.2s;
+            font-size: 14px;
+        }
+
+        .dashboard-btn.primary {
+            background: #7c3aed;
+            color: white;
+        }
+
+        .dashboard-btn.primary:hover {
+            background: #6d28d9;
+            transform: translateY(-1px);
+        }
+
+        .dashboard-btn.secondary {
+            background: #374151;
+            color: white;
+        }
+
+        .dashboard-btn.secondary:hover {
+            background: #4b5563;
+            transform: translateY(-1px);
+        }
+
+        .dashboard-btn:disabled {
+            background: #4b5563;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        .circuit-display-dashboard {
+            padding: 8px 12px;
+            background: rgba(124, 58, 237, 0.1);
+            border-radius: 6px;
+            font-size: 12px;
+            border: 1px solid rgba(124, 58, 237, 0.3);
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .circuit-display-dashboard:hover {
+            background: rgba(124, 58, 237, 0.2);
+        }
+
+        /* Security Level */
+        .security-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .security-level-btn {
+            padding: 10px;
+            background: #374151;
+            border: none;
+            color: #d1d5db;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.2s;
+        }
+
+        .security-level-btn:hover {
+            background: #4b5563;
+        }
+
+        .security-level-btn.active {
+            background: #7c3aed;
+            color: white;
+        }
+
+        /* Privacy Tools */
+        .privacy-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+        }
+
+        .privacy-btn {
+            padding: 12px;
+            background: #374151;
+            border: none;
+            color: white;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: all 0.2s;
+        }
+
+        .privacy-btn:hover {
+            background: #4b5563;
+            transform: translateY(-1px);
+        }
+
+        .privacy-icon {
+            font-size: 16px;
+        }
+
+        /* Circuit Info Dashboard */
+        .circuit-info-dashboard {
+            background: #16213e;
+            border-radius: 6px;
+            padding: 15px;
+        }
+
+        .circuit-stats-dashboard {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .circuit-stat {
+            text-align: center;
+        }
+
+        .stat-label {
+            color: #9ca3af;
+            font-size: 11px;
+            margin-bottom: 4px;
+        }
+
+        .stat-value {
+            color: #a78bfa;
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        .circuit-visualization-dashboard {
+            background: #0f3460;
+            border-radius: 6px;
+            padding: 15px;
+            border: 1px solid #374151;
+        }
+
+        .circuit-path-dashboard {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .circuit-node-dashboard {
+            text-align: center;
+            flex: 1;
+            padding: 10px;
+        }
+
+        .node-flag-dashboard {
+            font-size: 28px;
+            margin-bottom: 8px;
+        }
+
+        .node-info-dashboard {
+            color: #a78bfa;
+            font-size: 11px;
+            font-weight: bold;
+        }
+
+        .arrow-dashboard {
+            font-size: 20px;
+            color: #7c3aed;
+            padding: 0 10px;
+        }
     </style>
 </head>
 <body>
 <div class="header">
-    <div class="logo">
-        <div class="onion-icon">🧅</div>
-        Tor Browser
+    <div style="display: flex; align-items: center; gap: 15px;">
+        <div class="logo">
+            <div class="onion-icon">🧅</div>
+            torc
+        </div>
+        <div class="status" id="status">Disconnected</div>
     </div>
-    <div class="status" id="status">● Not Connected</div>
+
+    <div class="window-controls">
+        <button class="window-control-btn" id="minimizeBtn" title="Minimize">─</button>
+        <button class="window-control-btn" id="maximizeBtn" title="Maximize">□</button>
+        <button class="window-control-btn close" id="closeBtn" title="Close">✕</button>
+    </div>
 </div>
 
 <div class="nav-bar">
     <button class="nav-btn" id="backBtn" disabled>←</button>
     <button class="nav-btn" id="forwardBtn" disabled>→</button>
     <button class="nav-btn" id="reloadBtn">⟳</button>
-    <input type="text" class="url-bar" id="urlBar" placeholder="Search or enter address">
+    <label for="urlBar"></label><input type="text" class="url-bar" id="urlBar" placeholder="Search or enter address (e.g., duckduckgo.com, onions.onion)">
     <button class="action-btn" id="dashboardBtn">📊 Dashboard</button>
+</div>
+
+<!-- Dashboard Modal -->
+<div class="dashboard-modal" id="dashboardModal">
+    <div class="dashboard-content">
+        <div class="dashboard-header">
+            <div class="dashboard-title">Dashboard</div>
+            <button class="close-dashboard" id="closeDashboardBtn">✕</button>
+        </div>
+
+        <div class="dashboard-sections">
+            <!-- Tor Control Section -->
+            <div class="dashboard-section">
+                <h3 class="section-title">Tor Controls</h3>
+                <div class="tor-controls-grid">
+                    <button class="dashboard-btn primary" id="dashboardTorToggleBtn">Start Tor</button>
+                    <button class="dashboard-btn secondary" id="dashboardNewIdentityBtn" disabled>New Identity</button>
+                </div>
+                <div class="circuit-display-dashboard" id="dashboardCircuitInfo">
+                    Circuit: Not connected
+                </div>
+            </div>
+
+            <!-- Security Section -->
+            <div class="dashboard-section">
+                <h3 class="section-title">Security Level</h3>
+                <div class="security-grid">
+                    <button class="security-level-btn" id="dashboardSecurityLow">Low</button>
+                    <button class="security-level-btn active" id="dashboardSecurityMedium">Medium</button>
+                    <button class="security-level-btn" id="dashboardSecurityHigh">High</button>
+                </div>
+            </div>
+
+            <!-- Privacy Section -->
+            <div class="dashboard-section">
+                <h3 class="section-title">Privacy Tools</h3>
+                <div class="privacy-grid">
+                    <button class="privacy-btn" id="dashboardClearCacheBtn">
+                        <span class="privacy-icon">🗑️</span>
+                        Clear Cache
+                    </button>
+                    <button class="privacy-btn" id="dashboardClearCookiesBtn">
+                        <span class="privacy-icon">🍪</span>
+                        Clear Cookies
+                    </button>
+                </div>
+            </div>
+
+            <!-- Circuit Info Section -->
+            <div class="dashboard-section">
+                <h3 class="section-title">Current Circuit</h3>
+                <div class="circuit-info-dashboard">
+                    <div class="circuit-stats-dashboard">
+                        <div class="circuit-stat">
+                            <div class="stat-label">Circuit ID</div>
+                            <div class="stat-value" id="dashboardCircuitId">-</div>
+                        </div>
+                        <div class="circuit-stat">
+                            <div class="stat-label">Hops</div>
+                            <div class="stat-value" id="dashboardCircuitHops">0</div>
+                        </div>
+                        <div class="circuit-stat">
+                            <div class="stat-label">Status</div>
+                            <div class="stat-value" id="dashboardCircuitStatus">Inactive</div>
+                        </div>
+                    </div>
+                    <div class="circuit-visualization-dashboard">
+                        <div class="circuit-path-dashboard">
+                            <div class="circuit-node-dashboard">
+                                <div class="node-flag-dashboard">🌐</div>
+                                <div class="node-info-dashboard">Guard Node</div>
+                            </div>
+                            <div class="arrow-dashboard">→</div>
+                            <div class="circuit-node-dashboard">
+                                <div class="node-flag-dashboard">🌐</div>
+                                <div class="node-info-dashboard">Middle Node</div>
+                            </div>
+                            <div class="arrow-dashboard">→</div>
+                            <div class="circuit-node-dashboard">
+                                <div class="node-flag-dashboard">🌐</div>
+                                <div class="node-info-dashboard">Exit Node</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script src="renderer.js"></script>

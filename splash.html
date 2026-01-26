@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tor Browser - Starting...</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #eee;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .splash-container {
+            text-align: center;
+            max-width: 500px;
+            padding: 40px;
+        }
+
+        .logo-large {
+            font-size: 80px;
+            margin-bottom: 20px;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+            50% {
+                transform: scale(1.1);
+                opacity: 0.8;
+            }
+        }
+
+        .app-title {
+            font-size: 36px;
+            font-weight: bold;
+            color: #7c3aed;
+            margin-bottom: 10px;
+        }
+
+        .app-subtitle {
+            font-size: 16px;
+            color: #a0a0a0;
+            margin-bottom: 40px;
+        }
+
+        .status-text {
+            font-size: 18px;
+            color: #eee;
+            margin-bottom: 20px;
+            min-height: 27px;
+        }
+
+        .progress-container {
+            width: 100%;
+            height: 8px;
+            background: #16213e;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 15px;
+            box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #7c3aed 0%, #a78bfa 100%);
+            border-radius: 10px;
+            width: 0%;
+            transition: width 0.3s ease;
+            box-shadow: 0 0 10px rgba(124, 58, 237, 0.5);
+        }
+
+        .progress-percentage {
+            font-size: 24px;
+            font-weight: bold;
+            color: #7c3aed;
+            margin-bottom: 10px;
+        }
+
+        .loading-dots {
+            display: inline-block;
+        }
+
+        .loading-dots::after {
+            content: '';
+            animation: dots 1.5s steps(4, end) infinite;
+        }
+
+        @keyframes dots {
+            0%, 20% { content: '.'; }
+            40% { content: '..'; }
+            60%, 100% { content: '...'; }
+        }
+
+        .details-text {
+            font-size: 12px;
+            color: #666;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="splash-container">
+        <div class="logo-large">🧅</div>
+        <div class="app-title">Tor Browser</div>
+        <div class="app-subtitle">Privacy-focused web browsing</div>
+        
+        <div class="progress-percentage" id="percentage">0%</div>
+        <div class="progress-container">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+        
+        <div class="status-text" id="statusText">
+            Initializing<span class="loading-dots"></span>
+        </div>
+        
+        <div class="details-text" id="detailsText">Starting Tor daemon...</div>
+    </div>
+
+    <script>
+        // Listen for bootstrap progress updates
+        window.electronAPI.onBootstrapProgress((data) => {
+            const { progress, status, tag } = data;
+            
+            // Update progress bar
+            document.getElementById('progressBar').style.width = progress + '%';
+            document.getElementById('percentage').textContent = progress + '%';
+            
+            // Update status text
+            document.getElementById('statusText').textContent = status || 'Connecting...';
+            
+            // Update details if available
+            if (tag) {
+                document.getElementById('detailsText').textContent = getTagDescription(tag);
+            }
+        });
+
+        // Listen for when Tor is ready
+        window.electronAPI.onTorReady(() => {
+            document.getElementById('statusText').textContent = 'Ready!';
+            document.getElementById('detailsText').textContent = 'Launching browser...';
+        });
+
+        function getTagDescription(tag) {
+            const descriptions = {
+                'conn': 'Establishing connection...',
+                'handshake': 'Performing handshake...',
+                'circuit_create': 'Creating circuits...',
+                'done': 'Bootstrap complete!',
+                'loading_descriptors': 'Loading relay descriptors...',
+                'requesting_descriptors': 'Requesting relay information...',
+                'loading_status': 'Loading network status...',
+                'enough_dirinfo': 'Gathering directory information...',
+                'ap_conn': 'Establishing application connections...'
+            };
+            
+            for (const [key, desc] of Object.entries(descriptions)) {
+                if (tag.includes(key)) {
+                    return desc;
+                }
+            }
+            
+            return 'Connecting to Tor network...';
+        }
+    </script>
+</body>
+</html>

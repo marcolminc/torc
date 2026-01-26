@@ -10,6 +10,12 @@ class TorManager {
         this.socksPort = 9050;
         this.controlPort = 9051;
         this.torDataDir = null;
+        this.bootstrapCallback = null;
+    }
+
+    // Set callback for bootstrap progress updates
+    onBootstrapProgress(callback) {
+        this.bootstrapCallback = callback;
     }
 
     // Get platform-specific Tor executable path
@@ -104,11 +110,28 @@ class TorManager {
                     const output = data.toString();
                     console.log('Tor:', output);
 
-                    // Check for bootstrap completion
-                    if (output.includes('Bootstrapped 100%')) {
-                        console.log('✅ Tor is ready!');
-                        this.torReady = true;
-                        resolve({ success: true });
+                    // Parse bootstrap progress
+                    const bootstrapMatch = output.match(/Bootstrapped (\d+)%(?:\s*\((.+?)\))?(?::\s*(.+))?/);
+                    if (bootstrapMatch) {
+                        const progress = parseInt(bootstrapMatch[1]);
+                        const tag = bootstrapMatch[2] || '';
+                        const summary = bootstrapMatch[3] || '';
+
+                        // Emit progress update
+                        if (this.bootstrapCallback) {
+                            this.bootstrapCallback({
+                                progress,
+                                tag,
+                                status: summary
+                            });
+                        }
+
+                        // Check for bootstrap completion
+                        if (progress === 100) {
+                            console.log('✅ Tor is ready!');
+                            this.torReady = true;
+                            resolve({ success: true });
+                        }
                     }
                 });
 
