@@ -549,7 +549,6 @@ ipcMain.handle('is-maximized', () => {
     return mainWindow.isMaximized();
 });
 
-// Add these to your ipcMain handlers in main.js
 ipcMain.handle('toggle-view-visibility', (event, isVisible) => {
     if (browserView) {
         if (isVisible) {
@@ -580,7 +579,7 @@ app.whenReady().then(async () => {
     });
 
     // Start Tor asynchronously
-    (async () => {
+    await (async () => {
         try {
             console.log('🧅 Initializing Tor...');
             await torManager.start();

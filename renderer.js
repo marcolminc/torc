@@ -321,65 +321,6 @@ function updateCircuitDisplay(circuitResult) {
     }
     currentCircuit = circuitResult.circuit;
 }
-
-function updateCircuitPopup() {
-    if (!currentCircuit || !currentCircuit.nodes) {
-        // Reset popup to default state
-        const nodeElements = document.querySelectorAll('.circuit-node');
-        nodeElements.forEach((nodeElement, index) => {
-            const flagEl = nodeElement.querySelector('.node-flag');
-            const nicknameEl = nodeElement.querySelector('.node-nickname');
-            const ipEl = nodeElement.querySelector('.node-ip');
-
-            let nodeType = 'Guard Node';
-            if (index === 1) nodeType = 'Middle Node';
-            if (index === 2) nodeType = 'Exit Node';
-
-            if (flagEl) flagEl.textContent = '🌐';
-            if (nicknameEl) nicknameEl.textContent = nodeType;
-            if (ipEl) ipEl.textContent = 'Not connected';
-        });
-
-        // Reset stats
-        const circuitId = document.getElementById('circuitId');
-        const circuitHops = document.getElementById('circuitHops');
-        const circuitStatus = document.getElementById('circuitStatus');
-        if (circuitId) circuitId.textContent = '-';
-        if (circuitHops) circuitHops.textContent = '3';
-        if (circuitStatus) circuitStatus.textContent = 'Active';
-
-        return;
-    }
-
-    const nodeElements = document.querySelectorAll('.circuit-node');
-
-    // Update each node with circuit info
-    currentCircuit.nodes.forEach((node, index) => {
-        if (nodeElements[index]) {
-            const flagEl = nodeElements[index].querySelector('.node-flag');
-            const nicknameEl = nodeElements[index].querySelector('.node-nickname');
-            const ipEl = nodeElements[index].querySelector('.node-ip');
-
-            let nodeType = 'Guard Node';
-            if (index === 1) nodeType = 'Middle Node';
-            if (index === 2) nodeType = 'Exit Node';
-
-            if (flagEl) flagEl.textContent = node.country || '🌐';
-            if (nicknameEl) nicknameEl.textContent = node.nickname || nodeType;
-            if (ipEl) ipEl.textContent = node.ip || 'IP hidden';
-        }
-    });
-
-    // Update popup stats
-    const circuitId = document.getElementById('circuitId');
-    const circuitHops = document.getElementById('circuitHops');
-    const circuitStatus = document.getElementById('circuitStatus');
-
-    if (circuitId) circuitId.textContent = currentCircuit.id || '-';
-    if (circuitHops) circuitHops.textContent = currentCircuit.nodes ? currentCircuit.nodes.length : 3;
-    if (circuitStatus) circuitStatus.textContent = currentCircuit.status || 'Active';
-}
-
 // ==================== HELPER FUNCTIONS ====================
 
 async function updateNavButtons() {
@@ -390,7 +331,7 @@ async function updateNavButtons() {
 }
 
 // Initial status
-status.textContent = '● Basic Browser';
+status.textContent = 'Basic Browser';
 status.classList.remove('connected');
 
 // Initial Tor check
@@ -399,7 +340,7 @@ async function checkInitialTorStatus() {
         const torStatus = await window.electronAPI.getTorStatus();
         if (torStatus.running) {
             torRunning = true;
-            status.textContent = '● Tor Connected';
+            status.textContent = 'Tor Connected';
             status.classList.add('connected');
 
             // Get initial circuit info
@@ -554,13 +495,7 @@ document.addEventListener('keydown', (e) => {
 
     // Escape to close modals
     if (e.key === 'Escape') {
-        const circuitPopup = document.getElementById('circuitPopup');
         const dashboardModal = document.getElementById('dashboardModal');
-
-        if (circuitPopup && circuitPopup.classList.contains('active')) {
-            e.preventDefault();
-            circuitPopup.classList.remove('active');
-        }
 
         if (dashboardModal && dashboardModal.classList.contains('active')) {
             e.preventDefault();
