@@ -4,14 +4,10 @@
   "description": "Tor Browser clone",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "dev": "electron . --enable-logging"
   },
-  "keywords": [
-    "tor",
-    "browser",
-    "privacy",
-    "electron"
-  ],
+  "keywords": ["tor", "browser", "privacy", "electron"],
   "author": "Thomas Marco",
   "license": "MIT",
   "devDependencies": {

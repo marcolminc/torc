@@ -3,12 +3,21 @@ const path = require('path');
 const TorManager = require('./tor-manager');
 const CircuitManager = require('./circuit-manager');
 
-let torManager;
+// Application state
+let torManager = null;
 let torConnected = false;
-let circuitManager;
-let mainWindow;
-let splashWindow;
-let browserView;
+let circuitManager = null;
+let mainWindow = null;
+let splashWindow = null;
+let browserView = null;
+let currentSecurityLevel = 'medium';
+let browserHistory = {
+    back: [],
+    forward: [],
+    current: null
+};
+
+// ==================== WINDOW MANAGEMENT ====================
 
 function createSplashWindow() {
     splashWindow = new BrowserWindow({
@@ -36,62 +45,88 @@ function createWindow() {
         height: 1080,
         frame: false,
         autoHideMenuBar: true,
-        show: false, // Don't show until Tor is ready
+        show: false,
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
             contextIsolation: true,
             nodeIntegration: false
         },
-        icon: path.join(__dirname, 'icon.png'), // Optional
+        icon: path.join(__dirname, 'icon.png'),
         title: 'torc'
     });
 
-    // Maximize window on startup
     mainWindow.maximize();
-
-    // Load the browser UI
     mainWindow.loadFile('index.html');
 
-    // Create BrowserView for web content with Tor proxy
+    // Create BrowserView with default security settings (medium)
     browserView = new BrowserView({
         webPreferences: {
             contextIsolation: true,
             nodeIntegration: false,
-            partition: 'persist:tor-session' // Isolated session
+            partition: 'persist:tor-session',
+            preload: path.join(__dirname, 'fingerprint-protection.js'),
+            webSecurity: true,
+            allowRunningInsecureContent: false,
+            images: true,
+            webgl: false,
+            plugins: false
         }
     });
 
     mainWindow.setBrowserView(browserView);
-
-    // Position the browser view (leaving space for UI)
     updateBrowserViewBounds();
-
-    // Handle window resize
     mainWindow.on('resize', updateBrowserViewBounds);
 
-    // Configure the session to use Tor SOCKS5 proxy
-    const ses = browserView.webContents.session;
-
-    // Auto-configure Tor proxy when available
+    // Configure Tor proxy when available
     if (torManager && torManager.isReady()) {
-        configureTorProxy(ses);
+        configureTorProxy();
     }
 
-    // Listen for navigation events
+    setupNavigationListeners();
+    setupDevToolsShortcut();
+}
+
+function updateBrowserViewBounds() {
+    if (!mainWindow || !browserView) return;
+
+    const bounds = mainWindow.getContentBounds();
+    browserView.setBounds({
+        x: 0,
+        y: 110,
+        width: bounds.width,
+        height: bounds.height - 110
+    });
+}
+
+function setupNavigationListeners() {
+    if (!browserView || !mainWindow) return;
+
     browserView.webContents.on('did-navigate', (event, url) => {
         mainWindow.webContents.send('url-changed', url);
+        updateHistory(url);
     });
 
     browserView.webContents.on('did-navigate-in-page', (event, url) => {
         mainWindow.webContents.send('url-changed', url);
     });
 
-    // Listen for page title updates
     browserView.webContents.on('page-title-updated', (event, title) => {
         mainWindow.webContents.send('page-title-changed', title);
     });
 
-    // Add keyboard shortcut for DevTools
+    // Update history state after navigation
+    browserView.webContents.on('did-navigate', () => {
+        setTimeout(() => sendHistoryUpdate(), 100);
+    });
+
+    browserView.webContents.on('did-navigate-in-page', () => {
+        setTimeout(() => sendHistoryUpdate(), 100);
+    });
+}
+
+function setupDevToolsShortcut() {
+    if (!mainWindow) return;
+
     mainWindow.webContents.on('before-input-event', (event, input) => {
         if (input.key === 'F12') {
             mainWindow.webContents.toggleDevTools();
@@ -100,18 +135,33 @@ function createWindow() {
     });
 }
 
-function updateBrowserViewBounds() {
-    const bounds = mainWindow.getContentBounds();
-    browserView.setBounds({
-        x: 0,
-        y: 110, // Space for address bar (adjust based on your UI)
-        width: bounds.width,
-        height: bounds.height - 110
+// ==================== HISTORY MANAGEMENT ====================
+
+function updateHistory(newUrl) {
+    if (newUrl !== browserHistory.current) {
+        if (browserHistory.current) {
+            browserHistory.back.push(browserHistory.current);
+        }
+        browserHistory.current = newUrl;
+        browserHistory.forward = [];
+        sendHistoryUpdate();
+    }
+}
+
+function sendHistoryUpdate() {
+    if (!mainWindow || !browserView) return;
+
+    mainWindow.webContents.send('history-updated', {
+        canGoBack: browserHistory.back.length > 0 || browserView.webContents.canGoBack(),
+        canGoForward: browserHistory.forward.length > 0 || browserView.webContents.canGoForward(),
+        currentUrl: browserHistory.current
     });
 }
 
-async function configureTorProxy(sessionInstance = browserView.webContents.session) {
-    if (!torManager || !torManager.isReady()) {
+// ==================== TOR PROXY MANAGEMENT ====================
+
+async function configureTorProxy(sessionInstance = browserView?.webContents?.session) {
+    if (!torManager || !torManager.isReady() || !sessionInstance) {
         console.error('Tor is not ready for proxy configuration');
         return false;
     }
@@ -122,47 +172,125 @@ async function configureTorProxy(sessionInstance = browserView.webContents.sessi
 
         await sessionInstance.setProxy({
             proxyRules: proxyUrl,
-            proxyBypassRules: '<-loopback>' // Don't proxy localhost
+            proxyBypassRules: '<-loopback>'
         });
 
         torConnected = true;
-        mainWindow.webContents.send('tor-status-changed', 'connected');
+        if (mainWindow) {
+            mainWindow.webContents.send('tor-status-changed', 'connected');
+        }
         console.log('✓ Tor proxy configured');
         return true;
     } catch (error) {
         console.error('Failed to configure Tor proxy:', error);
         torConnected = false;
-        mainWindow.webContents.send('tor-status-changed', 'disconnected');
+        if (mainWindow) {
+            mainWindow.webContents.send('tor-status-changed', 'disconnected');
+        }
         return false;
+    }
+}
+
+// ==================== SECURITY LEVEL MANAGEMENT ====================
+
+async function applySecurityLevel(level, session) {
+    if (!browserView || !session) return;
+
+    // Inject security level variable
+    await browserView.webContents.executeJavaScript(`
+        window.TORC_SECURITY_LEVEL = '${level}';
+        console.log('[Tor Browser] Security level: ${level.toUpperCase()}');
+    `);
+
+    // Configure WebGL based on security level
+    const webPreferences = browserView.webContents.getWebPreferences();
+    webPreferences.webgl = (level === 'low');
+
+    switch (level) {
+        case 'low':
+            await session.setPermissionRequestHandler((webContents, permission, callback) => {
+                const allowed = ['media', 'geolocation', 'notifications', 'midiSysex'];
+                callback(allowed.includes(permission));
+            });
+            session.setPreloads([]);
+            break;
+
+        case 'medium':
+            await session.setPermissionRequestHandler(null);
+            session.setPreloads([path.join(__dirname, 'fingerprint-protection.js')]);
+            break;
+
+        case 'high':
+            await session.setPermissionRequestHandler(() => false);
+            session.setPreloads([path.join(__dirname, 'fingerprint-protection.js')]);
+
+            session.webRequest.onBeforeRequest((details, callback) => {
+                const blockedDomains = [
+                    'fingerprintjs',
+                    'clientjs',
+                    'evercookie',
+                    'amiunique'
+                ];
+
+                for (const domain of blockedDomains) {
+                    if (details.url.toLowerCase().includes(domain)) {
+                        console.log(`Blocked fingerprinting script: ${details.url}`);
+                        callback({ cancel: true });
+                        return;
+                    }
+                }
+                callback({ cancel: false });
+            });
+            break;
     }
 }
 
 // ==================== IPC HANDLERS ====================
 
-// Browser Navigation Handlers
+// Browser Navigation
 ipcMain.handle('load-url', async (event, url) => {
+    if (!browserView) {
+        return { success: false, error: 'Browser not initialized' };
+    }
+
     try {
         // Add protocol if missing
         if (!url.startsWith('http://') && !url.startsWith('https://')) {
             if (!url.includes('.') || url.includes(' ')) {
                 url = 'https://duckduckgo.com/?q=' + encodeURIComponent(url);
             } else if (url.endsWith('.onion')) {
-                url = 'https://' + url; // Try HTTPS first
+                url = 'https://' + url;
             } else {
                 url = 'https://' + url;
             }
         }
 
-        // Try loading the URL
         try {
             await browserView.webContents.loadURL(url);
+
+            // Update history
+            if (browserHistory.current) {
+                browserHistory.back.push(browserHistory.current);
+            }
+            browserHistory.current = url;
+            browserHistory.forward = [];
+            sendHistoryUpdate();
+
             return { success: true, url };
         } catch (loadError) {
-            // If HTTPS fails on .onion, try HTTP fallback
+            // HTTPS fallback for .onion sites
             if (url.startsWith('https://') && url.includes('.onion')) {
                 console.log('HTTPS failed for .onion, trying HTTP fallback...');
                 const httpUrl = url.replace('https://', 'http://');
                 await browserView.webContents.loadURL(httpUrl);
+
+                if (browserHistory.current) {
+                    browserHistory.back.push(browserHistory.current);
+                }
+                browserHistory.current = httpUrl;
+                browserHistory.forward = [];
+                sendHistoryUpdate();
+
                 return { success: true, url: httpUrl };
             }
             throw loadError;
@@ -173,36 +301,70 @@ ipcMain.handle('load-url', async (event, url) => {
 });
 
 ipcMain.handle('go-back', async () => {
+    if (!browserView) return;
+
     if (browserView.webContents.canGoBack()) {
         browserView.webContents.goBack();
+    } else if (browserHistory.back.length > 0) {
+        const previousUrl = browserHistory.back.pop();
+        browserHistory.forward.push(browserHistory.current);
+        browserHistory.current = previousUrl;
+
+        await browserView.webContents.loadURL(previousUrl);
+        sendHistoryUpdate();
     }
 });
 
 ipcMain.handle('go-forward', async () => {
+    if (!browserView) return;
+
     if (browserView.webContents.canGoForward()) {
         browserView.webContents.goForward();
+    } else if (browserHistory.forward.length > 0) {
+        const nextUrl = browserHistory.forward.pop();
+        browserHistory.back.push(browserHistory.current);
+        browserHistory.current = nextUrl;
+
+        await browserView.webContents.loadURL(nextUrl);
+        sendHistoryUpdate();
     }
 });
 
 ipcMain.handle('reload', async () => {
-    browserView.webContents.reload();
+    if (browserView) {
+        browserView.webContents.reload();
+    }
 });
 
 ipcMain.handle('get-url', async () => {
-    return browserView.webContents.getURL();
+    return browserView?.webContents?.getURL() || '';
 });
 
-// Tor Management Handlers
+ipcMain.handle('get-history-state', async () => {
+    return {
+        canGoBack: browserHistory.back.length > 0 || (browserView?.webContents?.canGoBack() || false),
+        canGoForward: browserHistory.forward.length > 0 || (browserView?.webContents?.canGoForward() || false),
+        currentUrl: browserHistory.current
+    };
+});
+
+// Tor Management
 ipcMain.handle('start-tor', async () => {
     try {
+        if (!torManager) {
+            torManager = new TorManager();
+        }
+
         console.log('🧅 Starting Tor...');
+        if (mainWindow) {
+            mainWindow.webContents.send('tor-status-changed', 'starting');
+        }
+
         const result = await torManager.start();
 
         if (result.success || result.alreadyRunning) {
-            // Configure proxy
             await configureTorProxy();
 
-            // Initialize/Reconnect circuit manager
             if (circuitManager) {
                 circuitManager.disconnect();
             }
@@ -230,23 +392,35 @@ ipcMain.handle('start-tor', async () => {
         return { success: false, error: 'Failed to start Tor' };
     } catch (error) {
         console.error('Error starting Tor:', error);
+        if (mainWindow) {
+            mainWindow.webContents.send('tor-status-changed', 'error');
+        }
         return { success: false, error: error.message };
     }
 });
 
 ipcMain.handle('stop-tor', async () => {
     try {
-        torManager.stop();
+        if (mainWindow) {
+            mainWindow.webContents.send('tor-status-changed', 'stopping');
+        }
+
+        if (torManager) {
+            torManager.stop();
+        }
 
         if (circuitManager) {
             circuitManager.disconnect();
         }
 
-        // Clear proxy settings
-        await browserView.webContents.session.setProxy({ proxyRules: '' });
+        if (browserView?.webContents?.session) {
+            await browserView.webContents.session.setProxy({ proxyRules: '' });
+        }
 
         torConnected = false;
-        mainWindow.webContents.send('tor-status-changed', 'disconnected');
+        if (mainWindow) {
+            mainWindow.webContents.send('tor-status-changed', 'disconnected');
+        }
         return { success: true, message: 'Tor stopped successfully' };
     } catch (error) {
         return { success: false, error: error.message };
@@ -256,13 +430,12 @@ ipcMain.handle('stop-tor', async () => {
 ipcMain.handle('restart-tor', async () => {
     try {
         await torManager.stop();
-        await new Promise(resolve => setTimeout(resolve, 1000)); // Wait 1 second
+        await new Promise(resolve => setTimeout(resolve, 1000));
 
         const startResult = await torManager.start();
         if (startResult.success || startResult.alreadyRunning) {
             await configureTorProxy();
 
-            // Reconnect circuit manager
             if (circuitManager) {
                 circuitManager.disconnect();
             }
@@ -290,13 +463,10 @@ ipcMain.handle('restart-tor', async () => {
 });
 
 ipcMain.handle('get-tor-status', async () => {
-    const torReady = torManager ? torManager.isReady() : false;
-    const controlConnected = circuitManager ? circuitManager.authenticated : false;
-
     return {
-        running: torReady,
+        running: torManager ? torManager.isReady() : false,
         connected: torConnected,
-        controlConnected: controlConnected,
+        controlConnected: circuitManager ? circuitManager.authenticated : false,
         socksPort: torManager ? torManager.socksPort : null,
         controlPort: torManager ? torManager.getControlPort() : null,
         proxyUrl: torManager ? torManager.getProxyUrl() : null
@@ -304,11 +474,7 @@ ipcMain.handle('get-tor-status', async () => {
 });
 
 ipcMain.handle('test-tor-connection', async () => {
-    try {
-        return { success: true, connected: torConnected };
-    } catch (error) {
-        return { success: false, error: error.message };
-    }
+    return { success: true, connected: torConnected };
 });
 
 ipcMain.handle('get-proxy-info', () => {
@@ -319,7 +485,7 @@ ipcMain.handle('get-proxy-info', () => {
     };
 });
 
-// Circuit Management Handlers
+// Circuit Management
 ipcMain.handle('get-circuit-info', async () => {
     if (!circuitManager) {
         return {
@@ -332,10 +498,8 @@ ipcMain.handle('get-circuit-info', async () => {
     try {
         const circuitInfo = await circuitManager.getCircuitInfo();
 
-        if (circuitInfo) {
-            // Send notification to renderer
+        if (circuitInfo && mainWindow) {
             mainWindow.webContents.send('circuit-changed', circuitInfo);
-
             return {
                 success: true,
                 circuit: circuitInfo,
@@ -369,11 +533,9 @@ ipcMain.handle('new-identity', async () => {
     try {
         const newCircuit = await circuitManager.newIdentity();
 
-        if (newCircuit) {
-            // Send notification with new circuit info
+        if (newCircuit && mainWindow) {
             mainWindow.webContents.send('circuit-changed', newCircuit);
             mainWindow.webContents.send('tor-status-changed', 'new_identity');
-
             return {
                 success: true,
                 message: 'New identity created',
@@ -397,16 +559,13 @@ ipcMain.handle('new-circuit', async () => {
     }
 
     try {
-        // Send command to close all circuits and let Tor create new ones
         const response = await circuitManager.sendCommand('SIGNAL NEWNYM');
 
         if (response.includes('250 OK')) {
-            // Wait for new circuit
             await new Promise(resolve => setTimeout(resolve, 3000));
-
             const newCircuit = await circuitManager.getCircuitInfo();
 
-            if (newCircuit) {
+            if (newCircuit && mainWindow) {
                 mainWindow.webContents.send('circuit-changed', newCircuit);
                 return {
                     success: true,
@@ -428,7 +587,6 @@ ipcMain.handle('set-circuit-settings', async (event, settings) => {
     }
 
     try {
-        // Build SETCONF commands based on settings
         let commands = [];
 
         if (settings.EntryNodes) {
@@ -443,25 +601,25 @@ ipcMain.handle('set-circuit-settings', async (event, settings) => {
             commands.push(`SETCONF StrictNodes=${settings.StrictNodes ? '1' : '0'}`);
         }
 
-        // Execute commands
         for (const command of commands) {
             await circuitManager.sendCommand(command);
         }
 
-        // Signal tor to reload config
         await circuitManager.sendCommand('SIGNAL RELOAD');
-
         return { success: true, message: 'Circuit settings updated' };
     } catch (error) {
         return { success: false, error: error.message };
     }
 });
 
-// Security and Cache Management Handlers
+// Security and Cache Management
 ipcMain.handle('clear-cache', async () => {
     try {
-        await browserView.webContents.session.clearCache();
-        return { success: true, message: 'Cache cleared' };
+        if (browserView?.webContents?.session) {
+            await browserView.webContents.session.clearCache();
+            return { success: true, message: 'Cache cleared' };
+        }
+        return { success: false, error: 'Browser session not available' };
     } catch (error) {
         return { success: false, error: error.message };
     }
@@ -469,10 +627,13 @@ ipcMain.handle('clear-cache', async () => {
 
 ipcMain.handle('clear-cookies', async () => {
     try {
-        await browserView.webContents.session.clearStorageData({
-            storages: ['cookies', 'localstorage', 'indexdb']
-        });
-        return { success: true, message: 'Cookies cleared' };
+        if (browserView?.webContents?.session) {
+            await browserView.webContents.session.clearStorageData({
+                storages: ['cookies', 'localstorage', 'indexdb']
+            });
+            return { success: true, message: 'Cookies cleared' };
+        }
+        return { success: false, error: 'Browser session not available' };
     } catch (error) {
         return { success: false, error: error.message };
     }
@@ -480,77 +641,75 @@ ipcMain.handle('clear-cookies', async () => {
 
 ipcMain.handle('set-security-level', async (event, level) => {
     try {
-        // Example security levels
-        const securitySettings = {
-            low: {
-                webSecurity: false,
-                allowRunningInsecureContent: true
-            },
-            medium: {
-                webSecurity: true,
-                allowRunningInsecureContent: false
-            },
-            high: {
-                webSecurity: true,
-                allowRunningInsecureContent: false,
-                javascript: false
-            }
-        };
+        const ses = browserView?.webContents?.session;
+        if (!ses) {
+            return { success: false, error: 'Browser session not available' };
+        }
 
-        const settings = securitySettings[level] || securitySettings.medium;
+        currentSecurityLevel = level;
+        await applySecurityLevel(level, ses);
 
-        // Note: Changing these settings may require recreating the BrowserView
-        // For now, we'll just return the settings
-        console.log(`Security level changed to: ${level}`);
+        if (mainWindow) {
+            mainWindow.webContents.send('security-level-changed', level);
+        }
+
+        // Reload page to apply changes
+        const currentUrl = browserView.webContents.getURL();
+        if (currentUrl && currentUrl !== 'about:blank') {
+            setTimeout(() => {
+                browserView.webContents.reload();
+            }, 500);
+        }
 
         return {
             success: true,
             message: `Security level set to ${level}`,
-            settings: settings
+            level: level
         };
     } catch (error) {
+        console.error('Error setting security level:', error);
         return { success: false, error: error.message };
     }
 });
 
 ipcMain.handle('get-security-level', () => {
-    return { level: 'medium' }; // Default level
+    return { level: currentSecurityLevel };
 });
 
-// Additional Browser Handlers
+// Additional Handlers
 ipcMain.handle('get-tor-version', () => {
-    // This would require querying Tor control port
-    return { version: 'Unknown' }; // Placeholder
+    return { version: 'Unknown' };
 });
 
 ipcMain.handle('get-bootstrap-progress', () => {
-    // This would require monitoring Tor bootstrap process
-    return { progress: 100, status: 'Bootstrapped' }; // Placeholder
+    return { progress: 100, status: 'Bootstrapped' };
 });
 
-// Window Control Handlers
+// Window Controls
 ipcMain.handle('window-minimize', () => {
-    mainWindow.minimize();
+    if (mainWindow) mainWindow.minimize();
 });
 
 ipcMain.handle('window-maximize', () => {
-    if (mainWindow.isMaximized()) {
-        mainWindow.unmaximize();
-    } else {
-        mainWindow.maximize();
+    if (mainWindow) {
+        if (mainWindow.isMaximized()) {
+            mainWindow.unmaximize();
+        } else {
+            mainWindow.maximize();
+        }
     }
 });
 
 ipcMain.handle('window-close', () => {
-    mainWindow.close();
+    if (mainWindow) mainWindow.close();
 });
 
 ipcMain.handle('is-maximized', () => {
-    return mainWindow.isMaximized();
+    return mainWindow ? mainWindow.isMaximized() : false;
 });
 
 ipcMain.handle('toggle-view-visibility', (event, isVisible) => {
-    if (browserView) {
+    if (browserView && mainWindow) {
         if (isVisible) {
             mainWindow.setBrowserView(browserView);
         } else {
@@ -562,35 +721,26 @@ ipcMain.handle('toggle-view-visibility', (event, isVisible) => {
 // ==================== APP LIFECYCLE ====================
 
 app.whenReady().then(async () => {
-    // Show splash screen first
     createSplashWindow();
-
-    // Create main window (hidden initially)
     createWindow();
 
-    // Initialize Tor manager
     torManager = new TorManager();
 
-    // Set up bootstrap progress callback
     torManager.onBootstrapProgress((progressData) => {
         if (splashWindow && !splashWindow.isDestroyed()) {
             splashWindow.webContents.send('bootstrap-progress', progressData);
         }
     });
 
-    // Start Tor asynchronously
-    await (async () => {
+    // Initialize Tor in background
+    (async () => {
         try {
             console.log('🧅 Initializing Tor...');
             await torManager.start();
             console.log('✅ Tor started successfully');
 
-            // Configure proxy after Tor is ready
-            if (browserView && browserView.webContents) {
-                await configureTorProxy();
-            }
+            await configureTorProxy();
 
-            // Initialize circuit manager
             circuitManager = new CircuitManager(
                 torManager.getControlPort(),
                 '127.0.0.1'
@@ -604,30 +754,28 @@ app.whenReady().then(async () => {
                 console.error('⚠️ Circuit manager failed:', error.message);
             }
 
-            // Notify splash that Tor is ready
             if (splashWindow && !splashWindow.isDestroyed()) {
                 splashWindow.webContents.send('tor-ready');
-            }
-
-            // Wait a moment for the "Ready!" message to show
-            await new Promise(resolve => setTimeout(resolve, 800));
-
-            // Close splash and show main window
-            if (splashWindow && !splashWindow.isDestroyed()) {
+                await new Promise(resolve => setTimeout(resolve, 800));
                 splashWindow.close();
             }
-            mainWindow.show();
+
+            if (mainWindow) {
+                mainWindow.show();
+            }
 
         } catch (error) {
             console.error('❌ Failed to start Tor:', error);
             torConnected = false;
 
-            // Close splash and show main window anyway
             if (splashWindow && !splashWindow.isDestroyed()) {
                 splashWindow.close();
             }
-            mainWindow.show();
-            mainWindow.webContents.send('tor-status-changed', 'disconnected');
+
+            if (mainWindow) {
+                mainWindow.show();
+                mainWindow.webContents.send('tor-status-changed', 'disconnected');
+            }
         }
     })();
 
@@ -639,7 +787,6 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => {
-    // Stop Tor when app closes
     if (torManager) {
         torManager.stop();
     }
@@ -650,12 +797,10 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
-    // Disconnect circuit manager
     if (circuitManager) {
         circuitManager.disconnect();
     }
 
-    // Ensure Tor is stopped before quitting
     if (torManager) {
         torManager.stop();
     }

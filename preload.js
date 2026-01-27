@@ -10,6 +10,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getUrl: () => ipcRenderer.invoke('get-url'),
     onUrlChanged: (callback) => ipcRenderer.on('url-changed', (event, url) => callback(url)),
 
+    // browsing history
+    getHistoryState: () => ipcRenderer.invoke('get-history-state'),
+    onHistoryUpdated: (callback) => ipcRenderer.on('history-updated', (event, state) => callback(state)),
+
     // Tor management
     startTor: () => ipcRenderer.invoke('start-tor'),
     stopTor: () => ipcRenderer.invoke('stop-tor'),
@@ -40,8 +44,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     onCircuitChanged: (callback) => ipcRenderer.on('circuit-changed', (event, circuitInfo) => callback(circuitInfo)),
     onPageTitleChanged: (callback) => ipcRenderer.on('page-title-changed', (event, title) => callback(title)),
     onTorReady: (callback) => ipcRenderer.on('tor-ready', (event) => callback()),
+    // ADD THIS LINE for security level changes:
+    onSecurityLevelChanged: (callback) => ipcRenderer.on('security-level-changed', (event, level) => callback(level)),
 
-    // Add to contextBridge.exposeInMainWorld in preload.js
+    // Browser view visibility
     toggleViewVisibility: (isVisible) => ipcRenderer.invoke('toggle-view-visibility', isVisible),
 
     // Window controls

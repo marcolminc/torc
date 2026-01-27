@@ -1,505 +1,1200 @@
-// Get DOM elements
-const urlBar = document.getElementById('urlBar');
-const backBtn = document.getElementById('backBtn');
-const forwardBtn = document.getElementById('forwardBtn');
-const reloadBtn = document.getElementById('reloadBtn');
-const dashboardBtn = document.getElementById('dashboardBtn');
-const status = document.getElementById('status');
+/**
+ * Tor Browser - Renderer Process
+ * Main UI controller for the Tor Browser application
+ */
 
-// Window control elements
-const minimizeBtn = document.getElementById('minimizeBtn');
-const maximizeBtn = document.getElementById('maximizeBtn');
-const closeBtn = document.getElementById('closeBtn');
+// ==================== MODULE PATTERN & STATE MANAGEMENT ====================
 
-// Initialize state
-let torRunning = false;
-let currentCircuit = null;
-let currentSecurityLevel = 'medium';
+const TorBrowser = (() => {
+    // Application state
+    const state = {
+        torRunning: false,
+        currentCircuit: null,
+        currentSecurityLevel: 'medium',
+        circuitRefreshInterval: null,
+        dashboardOpen: false,
+        electronAPI: null
+    };
 
-// ==================== EVENT LISTENERS ====================
+    // DOM Elements cache
+    const elements = {
+        urlBar: null,
+        backBtn: null,
+        forwardBtn: null,
+        reloadBtn: null,
+        dashboardBtn: null,
+        status: null,
+        minimizeBtn: null,
+        maximizeBtn: null,
+        closeBtn: null,
+        dashboardModal: null
+    };
 
-// Handle URL input
-urlBar.addEventListener('keypress', async (e) => {
-    if (e.key === 'Enter') {
-        const url = urlBar.value.trim();
-        if (url) {
-            // Check if Tor is running for .onion sites
-            if (url.includes('.onion') && !torRunning) {
-                const startTor = confirm('This is a .onion site. Tor is not running. Start Tor?');
-                if (startTor) {
-                    await startTorDaemon();
+    // Notification styles
+    const notificationStyles = `
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        @keyframes slideOut {
+            from {
+                transform: translateX(0);
+                opacity: 1;
+            }
+            to {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+        }
+
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 12px 16px;
+            color: white;
+            border-radius: 6px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            z-index: 10000;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            animation: slideIn 0.3s ease;
+        }
+
+        .notification-close {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 20px;
+            cursor: pointer;
+            padding: 0;
+            margin: 0;
+            opacity: 0.8;
+            transition: opacity 0.2s;
+        }
+
+        .notification-close:hover {
+            opacity: 1;
+        }
+    `;
+
+    // Security level descriptions
+    const securityDescriptions = {
+        low: 'Low: Maximum compatibility. Minimal fingerprinting protection.',
+        medium: 'Medium: Balanced protection. Canvas/WebGL blocked, screen spoofed.',
+        high: 'High: Maximum privacy. All fingerprinting blocked, permissions restricted.'
+    };
+
+    // ==================== UTILITY FUNCTIONS ====================
+
+    /**
+     * Initialize DOM element references
+     */
+    function initializeElements() {
+        try {
+            elements.urlBar = document.getElementById('urlBar');
+            elements.backBtn = document.getElementById('backBtn');
+            elements.forwardBtn = document.getElementById('forwardBtn');
+            elements.reloadBtn = document.getElementById('reloadBtn');
+            elements.dashboardBtn = document.getElementById('dashboardBtn');
+            elements.status = document.getElementById('status');
+            elements.minimizeBtn = document.getElementById('minimizeBtn');
+            elements.maximizeBtn = document.getElementById('maximizeBtn');
+            elements.closeBtn = document.getElementById('closeBtn');
+            elements.dashboardModal = document.getElementById('dashboardModal');
+
+            console.log('✅ DOM elements initialized');
+        } catch (error) {
+            console.error('❌ Error initializing DOM elements:', error);
+        }
+    }
+
+    /**
+     * Initialize Electron API with safe fallbacks
+     */
+    function initializeElectronAPI() {
+        try {
+            if (window.electronAPI) {
+                state.electronAPI = window.electronAPI;
+                console.log('✅ Electron API detected');
+                return true;
+            } else {
+                console.warn('⚠️ Electron API not found, using mock API');
+                // Create mock API for graceful degradation
+                state.electronAPI = createMockAPI();
+                return false;
+            }
+        } catch (error) {
+            console.error('❌ Error initializing Electron API:', error);
+            state.electronAPI = createMockAPI();
+            return false;
+        }
+    }
+
+    /**
+     * Create mock API for when Electron API is not available
+     */
+    function createMockAPI() {
+        return {
+            // Browser navigation
+            loadUrl: async (url) => {
+                console.warn('Mock API: loadUrl called with', url);
+                return { success: false, error: 'Electron API not available' };
+            },
+            goBack: async () => console.warn('Mock API: goBack called'),
+            goForward: async () => console.warn('Mock API: goForward called'),
+            reload: async () => console.warn('Mock API: reload called'),
+            getUrl: async () => 'about:blank',
+
+            // History
+            getHistoryState: async () => ({ canGoBack: false, canGoForward: false, currentUrl: '' }),
+
+            // Tor management
+            startTor: async () => ({ success: false, error: 'Tor not available' }),
+            stopTor: async () => ({ success: false, error: 'Tor not available' }),
+            getTorStatus: async () => ({ running: false, connected: false }),
+            getCircuitInfo: async () => ({ success: false, error: 'Circuit not available' }),
+            newIdentity: async () => ({ success: false, error: 'Tor not available' }),
+
+            // Security
+            setSecurityLevel: async () => ({ success: false, error: 'Security API not available' }),
+            getSecurityLevel: async () => ({ level: 'medium' }),
+            clearCache: async () => ({ success: false, error: 'Cache API not available' }),
+            clearCookies: async () => ({ success: false, error: 'Cookies API not available' }),
+
+            // Window controls
+            windowMinimize: () => console.warn('Mock API: windowMinimize called'),
+            windowMaximize: () => console.warn('Mock API: windowMaximize called'),
+            windowClose: () => console.warn('Mock API: windowClose called'),
+            isMaximized: async () => false,
+            toggleViewVisibility: async () => console.warn('Mock API: toggleViewVisibility called'),
+
+            // Event listeners (no-op)
+            onUrlChanged: () => () => {},
+            onHistoryUpdated: () => () => {},
+            onTorStatusChanged: () => () => {},
+            onCircuitChanged: () => () => {},
+            onPageTitleChanged: () => () => {},
+            onSecurityLevelChanged: () => () => {},
+            onTorReady: () => () => {},
+            onBootstrapProgress: () => () => {}
+        };
+    }
+
+    /**
+     * Show notification toast
+     */
+    function showNotification(message, type = 'info') {
+        const colors = {
+            success: '#10b981',
+            error: '#ef4444',
+            warning: '#f59e0b',
+            info: '#3b82f6'
+        };
+
+        const notification = document.createElement('div');
+        notification.className = `notification notification-${type}`;
+        notification.style.background = colors[type] || colors.info;
+
+        notification.innerHTML = `
+            <div class="notification-content">${message}</div>
+            <button class="notification-close">×</button>
+        `;
+
+        document.body.appendChild(notification);
+
+        // Add close handler
+        notification.querySelector('.notification-close').addEventListener('click', () => {
+            notification.style.animation = 'slideOut 0.3s ease';
+            setTimeout(() => notification.remove(), 300);
+        });
+
+        // Auto remove after 3 seconds
+        setTimeout(() => {
+            if (notification.parentNode) {
+                notification.style.animation = 'slideOut 0.3s ease';
+                setTimeout(() => notification.remove(), 300);
+            }
+        }, 3000);
+    }
+
+    /**
+     * Update navigation buttons state
+     */
+    function updateNavButtons(canGoBack, canGoForward) {
+        if (!elements.backBtn || !elements.forwardBtn) return;
+
+        elements.backBtn.disabled = !canGoBack;
+        elements.forwardBtn.disabled = !canGoForward;
+
+        const opacity = canGoBack ? '1' : '0.4';
+        elements.backBtn.style.opacity = opacity;
+        elements.forwardBtn.style.opacity = canGoForward ? '1' : '0.4';
+    }
+
+    // ==================== TOR MANAGEMENT ====================
+
+    /**
+     * Start Tor daemon
+     */
+    async function startTorDaemon() {
+        console.log('🔄 Starting Tor daemon...');
+
+        const originalText = elements.status?.textContent || 'Disconnected';
+        if (elements.status) {
+            elements.status.textContent = '● Starting Tor...';
+            elements.status.classList.remove('connected');
+        }
+
+        const torToggleBtn = document.getElementById('dashboardTorToggleBtn');
+        if (torToggleBtn) {
+            torToggleBtn.disabled = true;
+            torToggleBtn.textContent = 'Starting...';
+        }
+
+        try {
+            if (!state.electronAPI) {
+                throw new Error('Electron API not available');
+            }
+
+            const result = await state.electronAPI.startTor();
+
+            if (result.success) {
+                console.log('✅ Tor started successfully:', result.message);
+                showNotification('Tor started successfully!', 'success');
+
+                // Update status will happen via onTorStatusChanged event
+            } else {
+                console.error('❌ Failed to start Tor:', result.error);
+                showNotification(`Failed to start Tor: ${result.error}`, 'error');
+
+                if (elements.status) {
+                    elements.status.textContent = originalText;
+                }
+            }
+        } catch (error) {
+            console.error('❌ Error starting Tor:', error);
+
+            if (elements.status) {
+                elements.status.textContent = '● Tor Failed';
+            }
+
+            showNotification(`Error starting Tor: ${error.message}`, 'error');
+        } finally {
+            // Reset button state after delay
+            setTimeout(() => {
+                if (torToggleBtn) {
+                    torToggleBtn.disabled = false;
+                    torToggleBtn.textContent = state.torRunning ? 'Stop Tor' : 'Start Tor';
+                }
+                updateDashboardDisplay();
+            }, 1000);
+        }
+    }
+
+    /**
+     * Stop Tor daemon
+     */
+    async function stopTorDaemon() {
+        console.log('🛑 Stopping Tor daemon...');
+
+        const originalText = elements.status?.textContent || 'Connected';
+        if (elements.status) {
+            elements.status.textContent = '● Stopping Tor...';
+            elements.status.classList.remove('connected');
+        }
+
+        const torToggleBtn = document.getElementById('dashboardTorToggleBtn');
+        if (torToggleBtn) {
+            torToggleBtn.disabled = true;
+            torToggleBtn.textContent = 'Stopping...';
+        }
+
+        try {
+            if (!state.electronAPI) {
+                throw new Error('Electron API not available');
+            }
+
+            const result = await state.electronAPI.stopTor();
+
+            if (result.success) {
+                console.log('✅ Tor stopped successfully');
+                showNotification('Tor stopped successfully', 'success');
+            } else {
+                console.error('❌ Failed to stop Tor:', result.error);
+                showNotification(`Failed to stop Tor: ${result.error}`, 'error');
+
+                if (elements.status) {
+                    elements.status.textContent = originalText;
+                }
+            }
+        } catch (error) {
+            console.error('❌ Error stopping Tor:', error);
+
+            if (elements.status) {
+                elements.status.textContent = '● Tor Error';
+            }
+
+            showNotification(`Error stopping Tor: ${error.message}`, 'error');
+        } finally {
+            // Reset button state after delay
+            setTimeout(() => {
+                if (torToggleBtn) {
+                    torToggleBtn.disabled = false;
+                    torToggleBtn.textContent = 'Start Tor';
+                }
+                updateDashboardDisplay();
+            }, 1000);
+        }
+    }
+
+    /**
+     * Request new Tor identity
+     */
+    async function requestNewIdentity() {
+        console.log('🆔 Requesting new Tor identity...');
+
+        if (!state.torRunning) {
+            showNotification('Tor is not running. Start Tor first.', 'error');
+            return;
+        }
+
+        const newIdentityBtn = document.getElementById('dashboardNewIdentityBtn');
+        if (newIdentityBtn) {
+            newIdentityBtn.disabled = true;
+            newIdentityBtn.textContent = 'Creating...';
+        }
+
+        try {
+            if (!state.electronAPI) {
+                throw new Error('Electron API not available');
+            }
+
+            const result = await state.electronAPI.newIdentity();
+
+            if (result.success) {
+                console.log('✅ New identity created');
+                showNotification('New Tor identity created!', 'success');
+            } else {
+                console.error('❌ Failed to create new identity:', result.error);
+                showNotification(`Failed to create new identity: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('❌ Error creating new identity:', error);
+            showNotification(`Error creating new identity: ${error.message}`, 'error');
+        } finally {
+            // Reset button state after delay
+            setTimeout(() => {
+                const btn = document.getElementById('dashboardNewIdentityBtn');
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'New Identity';
+                }
+            }, 2000);
+        }
+    }
+
+    /**
+     * Start circuit auto-refresh
+     */
+    function startCircuitRefresh() {
+        if (state.circuitRefreshInterval) {
+            clearInterval(state.circuitRefreshInterval);
+        }
+
+        state.circuitRefreshInterval = setInterval(async () => {
+            if (state.torRunning && state.electronAPI) {
+                try {
+                    const circuit = await state.electronAPI.getCircuitInfo();
+                    updateCircuitDisplay(circuit);
+                    updateDashboardDisplay();
+                } catch (error) {
+                    console.log('Circuit refresh error:', error.message);
+                }
+            }
+        }, 5000);
+    }
+
+    /**
+     * Stop circuit auto-refresh
+     */
+    function stopCircuitRefresh() {
+        if (state.circuitRefreshInterval) {
+            clearInterval(state.circuitRefreshInterval);
+            state.circuitRefreshInterval = null;
+        }
+    }
+
+    // ==================== SECURITY MANAGEMENT ====================
+
+    /**
+     * Set security level
+     */
+    async function setSecurityLevel(level) {
+        console.log(`🔒 Setting security level to: ${level}`);
+
+        try {
+            if (!state.electronAPI) {
+                throw new Error('Electron API not available');
+            }
+
+            const result = await state.electronAPI.setSecurityLevel(level);
+
+            if (result.success) {
+                state.currentSecurityLevel = level;
+                updateDashboardDisplay();
+                showNotification(`Security level changed to ${level.toUpperCase()}. Page will reload.`, 'info');
+            } else {
+                showNotification(`Failed to set security level: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('❌ Error setting security level:', error);
+            showNotification(`Error setting security level: ${error.message}`, 'error');
+        }
+    }
+
+    /**
+     * Clear browser cache
+     */
+    async function clearCache() {
+        console.log('🗑️ Clearing cache...');
+
+        try {
+            if (!state.electronAPI) {
+                throw new Error('Electron API not available');
+            }
+
+            const result = await state.electronAPI.clearCache();
+
+            if (result.success) {
+                showNotification('Cache cleared successfully', 'success');
+            } else {
+                showNotification(`Failed to clear cache: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('❌ Error clearing cache:', error);
+            showNotification(`Error clearing cache: ${error.message}`, 'error');
+        }
+    }
+
+    /**
+     * Clear browser cookies
+     */
+    async function clearCookies() {
+        console.log('🍪 Clearing cookies...');
+
+        try {
+            if (!state.electronAPI) {
+                throw new Error('Electron API not available');
+            }
+
+            const result = await state.electronAPI.clearCookies();
+
+            if (result.success) {
+                showNotification('Cookies cleared successfully', 'success');
+            } else {
+                showNotification(`Failed to clear cookies: ${result.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('❌ Error clearing cookies:', error);
+            showNotification(`Error clearing cookies: ${error.message}`, 'error');
+        }
+    }
+
+    // ==================== CIRCUIT MANAGEMENT ====================
+
+    /**
+     * Update circuit display
+     */
+    function updateCircuitDisplay(circuitResult) {
+        if (!circuitResult.success || !circuitResult.circuit) {
+            state.currentCircuit = null;
+            return;
+        }
+        state.currentCircuit = circuitResult.circuit;
+    }
+
+    // ==================== DASHBOARD MANAGEMENT ====================
+
+    /**
+     * Update dashboard display
+     */
+    function updateDashboardDisplay() {
+        // Update Tor toggle button
+        const torToggleBtn = document.getElementById('dashboardTorToggleBtn');
+        const newIdentityBtn = document.getElementById('dashboardNewIdentityBtn');
+
+        if (torToggleBtn) {
+            if (state.torRunning) {
+                torToggleBtn.textContent = 'Stop Tor';
+                torToggleBtn.classList.remove('primary');
+                torToggleBtn.classList.add('secondary');
+                torToggleBtn.disabled = false;
+
+                if (newIdentityBtn) {
+                    newIdentityBtn.disabled = false;
+                    newIdentityBtn.classList.remove('secondary');
+                    newIdentityBtn.classList.add('primary');
+                }
+            } else {
+                torToggleBtn.textContent = 'Start Tor';
+                torToggleBtn.classList.remove('secondary');
+                torToggleBtn.classList.add('primary');
+                torToggleBtn.disabled = false;
+
+                if (newIdentityBtn) {
+                    newIdentityBtn.disabled = true;
+                    newIdentityBtn.classList.add('secondary');
+                    newIdentityBtn.classList.remove('primary');
+                }
+            }
+        }
+
+        // Update circuit display
+        const circuitInfo = document.getElementById('dashboardCircuitInfo');
+        if (circuitInfo) {
+            if (state.currentCircuit && state.currentCircuit.nodes) {
+                const countries = state.currentCircuit.nodes.map(n => n.country || '🌐').join(' → ');
+                const nodeCount = state.currentCircuit.nodes.length;
+                circuitInfo.textContent = `Circuit: ${countries} (${nodeCount} hops)`;
+                circuitInfo.title = `Circuit ID: ${state.currentCircuit.id || 'Unknown'}`;
+                circuitInfo.style.cursor = 'pointer';
+                circuitInfo.style.opacity = '1';
+            } else {
+                circuitInfo.textContent = state.torRunning ? 'Circuit: Building...' : 'Circuit: Not connected';
+                circuitInfo.title = state.torRunning ? 'Waiting for circuit to build...' : 'Start Tor to see circuit';
+                circuitInfo.style.cursor = state.torRunning ? 'wait' : 'default';
+                circuitInfo.style.opacity = state.torRunning ? '0.7' : '0.5';
+            }
+        }
+
+        // Update circuit stats
+        updateCircuitStats();
+
+        // Update circuit visualization
+        updateDashboardCircuitVisualization();
+
+        // Update security level buttons
+        updateSecurityButtons();
+
+        // Update security description
+        const descElement = document.getElementById('securityDescription');
+        if (descElement) {
+            descElement.textContent = securityDescriptions[state.currentSecurityLevel] || securityDescriptions.medium;
+        }
+    }
+
+    /**
+     * Update circuit statistics
+     */
+    function updateCircuitStats() {
+        const circuitId = document.getElementById('dashboardCircuitId');
+        const circuitHops = document.getElementById('dashboardCircuitHops');
+        const circuitStatus = document.getElementById('dashboardCircuitStatus');
+
+        if (circuitId) {
+            circuitId.textContent = state.currentCircuit?.id || '-';
+            circuitId.style.color = state.currentCircuit?.id ? '#a78bfa' : '#666';
+        }
+
+        if (circuitHops) {
+            circuitHops.textContent = state.currentCircuit?.nodes?.length || '0';
+            circuitHops.style.color = state.currentCircuit?.nodes?.length ? '#a78bfa' : '#666';
+        }
+
+        if (circuitStatus) {
+            circuitStatus.textContent = state.torRunning ?
+                (state.currentCircuit ? 'Active' : 'Building...') :
+                'Inactive';
+            circuitStatus.style.color = state.torRunning ?
+                (state.currentCircuit ? '#10b981' : '#f59e0b') :
+                '#666';
+        }
+    }
+
+    /**
+     * Update circuit visualization
+     */
+    function updateDashboardCircuitVisualization() {
+        const nodes = document.querySelectorAll('.circuit-node-dashboard');
+        const flags = document.querySelectorAll('.node-flag-dashboard');
+        const infos = document.querySelectorAll('.node-info-dashboard');
+
+        if (state.currentCircuit && state.currentCircuit.nodes) {
+            state.currentCircuit.nodes.forEach((node, index) => {
+                if (flags[index]) flags[index].textContent = node.country || '🌐';
+                if (infos[index]) {
+                    infos[index].textContent = node.nickname || `Node ${index + 1}`;
+                    infos[index].title = `IP: ${node.ip || 'Hidden'}`;
+                }
+            });
+        } else {
+            nodes.forEach((node, index) => {
+                let nodeType = 'Guard Node';
+                if (index === 1) nodeType = 'Middle Node';
+                if (index === 2) nodeType = 'Exit Node';
+
+                if (flags[index]) flags[index].textContent = '🌐';
+                if (infos[index]) {
+                    infos[index].textContent = nodeType;
+                    infos[index].title = '';
+                }
+            });
+        }
+    }
+
+    /**
+     * Update security level buttons
+     */
+    function updateSecurityButtons() {
+        const securityLow = document.getElementById('dashboardSecurityLow');
+        const securityMedium = document.getElementById('dashboardSecurityMedium');
+        const securityHigh = document.getElementById('dashboardSecurityHigh');
+
+        if (securityLow && securityMedium && securityHigh) {
+            securityLow.classList.remove('active');
+            securityMedium.classList.remove('active');
+            securityHigh.classList.remove('active');
+
+            if (state.currentSecurityLevel === 'low') securityLow.classList.add('active');
+            if (state.currentSecurityLevel === 'medium') securityMedium.classList.add('active');
+            if (state.currentSecurityLevel === 'high') securityHigh.classList.add('active');
+        }
+    }
+
+    /**
+     * Setup dashboard event listeners
+     */
+    function setupDashboardListeners() {
+        const dashboardModal = elements.dashboardModal;
+        const closeDashboardBtn = document.getElementById('closeDashboardBtn');
+        const forceCloseBtn = document.getElementById('forceCloseDashboardBtn');
+        const torToggleBtn = document.getElementById('dashboardTorToggleBtn');
+        const newIdentityBtn = document.getElementById('dashboardNewIdentityBtn');
+        const securityLow = document.getElementById('dashboardSecurityLow');
+        const securityMedium = document.getElementById('dashboardSecurityMedium');
+        const securityHigh = document.getElementById('dashboardSecurityHigh');
+        const clearCacheBtn = document.getElementById('dashboardClearCacheBtn');
+        const clearCookiesBtn = document.getElementById('dashboardClearCookiesBtn');
+
+        // Dashboard button
+        if (elements.dashboardBtn) {
+            elements.dashboardBtn.addEventListener('click', async () => {
+                console.log('📊 Opening dashboard...');
+
+                if (state.torRunning && state.electronAPI) {
+                    try {
+                        const circuit = await state.electronAPI.getCircuitInfo();
+                        updateCircuitDisplay(circuit);
+                    } catch (error) {
+                        console.error('Error getting circuit info:', error);
+                    }
+                }
+
+                if (dashboardModal) {
+                    elements.dashboardBtn.disabled = true;
+                    elements.dashboardBtn.textContent = 'Opening...';
+
+                    try {
+                        await state.electronAPI.toggleViewVisibility(false);
+                        dashboardModal.classList.add('active');
+                        state.dashboardOpen = true;
+                        updateDashboardDisplay();
+                    } catch (error) {
+                        console.error('Error opening dashboard:', error);
+                        showNotification('Failed to open dashboard', 'error');
+                    } finally {
+                        elements.dashboardBtn.disabled = false;
+                        elements.dashboardBtn.textContent = '📊 Dashboard';
+                    }
+                }
+            });
+        }
+
+        // Close dashboard buttons
+        if (closeDashboardBtn) {
+            closeDashboardBtn.addEventListener('click', () => {
+                if (dashboardModal) {
+                    dashboardModal.classList.remove('active');
+                    state.dashboardOpen = false;
+                    state.electronAPI.toggleViewVisibility(true);
+                }
+            });
+        }
+
+        if (forceCloseBtn) {
+            forceCloseBtn.addEventListener('click', () => {
+                if (dashboardModal) {
+                    dashboardModal.classList.remove('active');
+                    state.dashboardOpen = false;
+                    state.electronAPI.toggleViewVisibility(true);
+                }
+            });
+        }
+
+        // Click outside to close
+        if (dashboardModal) {
+            dashboardModal.addEventListener('click', (e) => {
+                if (e.target === dashboardModal) {
+                    dashboardModal.classList.remove('active');
+                    state.dashboardOpen = false;
+                    state.electronAPI.toggleViewVisibility(true);
+                }
+            });
+        }
+
+        // Tor toggle button
+        if (torToggleBtn) {
+            console.log('Setting up Tor toggle button listener');
+            torToggleBtn.addEventListener('click', async () => {
+                console.log('Tor toggle clicked, torRunning:', state.torRunning);
+                if (state.torRunning) {
+                    await stopTorDaemon();
                 } else {
-                    return;
+                    await startTorDaemon();
+                }
+            });
+        }
+
+        // New identity button
+        if (newIdentityBtn) {
+            newIdentityBtn.addEventListener('click', requestNewIdentity);
+        }
+
+        // Security level buttons
+        if (securityLow) {
+            securityLow.addEventListener('click', () => setSecurityLevel('low'));
+        }
+        if (securityMedium) {
+            securityMedium.addEventListener('click', () => setSecurityLevel('medium'));
+        }
+        if (securityHigh) {
+            securityHigh.addEventListener('click', () => setSecurityLevel('high'));
+        }
+
+        // Clear cache button
+        if (clearCacheBtn) {
+            clearCacheBtn.addEventListener('click', clearCache);
+        }
+
+        // Clear cookies button
+        if (clearCookiesBtn) {
+            clearCookiesBtn.addEventListener('click', clearCookies);
+        }
+    }
+
+    // ==================== INITIALIZATION FUNCTIONS ====================
+
+    /**
+     * Check initial Tor status
+     */
+    async function checkInitialTorStatus() {
+        try {
+            if (!state.electronAPI) {
+                console.warn('Electron API not available, skipping Tor status check');
+                state.torRunning = false;
+                if (elements.status) {
+                    elements.status.textContent = '● Disconnected';
+                    elements.status.classList.remove('connected');
+                }
+                return;
+            }
+
+            const torStatus = await state.electronAPI.getTorStatus();
+            console.log('Initial Tor status:', torStatus);
+
+            if (torStatus.running && torStatus.connected) {
+                state.torRunning = true;
+                if (elements.status) {
+                    elements.status.textContent = '● Tor Connected';
+                    elements.status.classList.add('connected');
+                }
+
+                try {
+                    const circuit = await state.electronAPI.getCircuitInfo();
+                    updateCircuitDisplay(circuit);
+                    startCircuitRefresh();
+                } catch (error) {
+                    console.error('Error getting initial circuit info:', error);
+                }
+            } else if (torStatus.running) {
+                state.torRunning = true;
+                if (elements.status) {
+                    elements.status.textContent = '● Tor Starting...';
+                }
+            } else {
+                state.torRunning = false;
+                if (elements.status) {
+                    elements.status.textContent = '● Disconnected';
+                    elements.status.classList.remove('connected');
+                }
+            }
+        } catch (error) {
+            console.error('Error checking initial Tor status:', error);
+            state.torRunning = false;
+            if (elements.status) {
+                elements.status.textContent = '● Error';
+            }
+        }
+    }
+
+    /**
+     * Check initial security level
+     */
+    async function checkInitialSecurityLevel() {
+        try {
+            if (!state.electronAPI) {
+                console.warn('Electron API not available, using default security level');
+                state.currentSecurityLevel = 'medium';
+                return;
+            }
+
+            const result = await state.electronAPI.getSecurityLevel();
+            state.currentSecurityLevel = result.level;
+        } catch (error) {
+            console.error('Error checking security level:', error);
+        }
+    }
+
+    // ==================== EVENT LISTENERS ====================
+
+    /**
+     * Setup URL bar event listeners
+     */
+    function setupUrlBarListeners() {
+        if (!elements.urlBar || !state.electronAPI) return;
+
+        elements.urlBar.addEventListener('keypress', async (e) => {
+            if (e.key === 'Enter') {
+                const url = elements.urlBar.value.trim();
+                if (!url) return;
+
+                // Handle .onion sites
+                if (url.includes('.onion') && !state.torRunning) {
+                    const startTor = confirm('This is a .onion site. Tor is not running. Start Tor?');
+                    if (!startTor) return;
+                    await startTorDaemon();
+                }
+
+                try {
+                    const result = await state.electronAPI.loadUrl(url);
+                    if (result.success) {
+                        elements.urlBar.value = result.url;
+                    } else {
+                        showNotification('Failed to load: ' + result.error, 'error');
+                    }
+                } catch (error) {
+                    showNotification('Error loading URL: ' + error.message, 'error');
+                }
+            }
+        });
+    }
+
+    /**
+     * Setup navigation event listeners
+     */
+    function setupNavigationListeners() {
+        if (!state.electronAPI) return;
+
+        if (elements.backBtn) {
+            elements.backBtn.addEventListener('click', () => state.electronAPI.goBack());
+        }
+        if (elements.forwardBtn) {
+            elements.forwardBtn.addEventListener('click', () => state.electronAPI.goForward());
+        }
+        if (elements.reloadBtn) {
+            elements.reloadBtn.addEventListener('click', () => state.electronAPI.reload());
+        }
+    }
+
+    /**
+     * Setup window control listeners
+     */
+    function setupWindowControlListeners() {
+        if (!state.electronAPI) return;
+
+        if (elements.minimizeBtn) {
+            elements.minimizeBtn.addEventListener('click', () => state.electronAPI.windowMinimize());
+        }
+        if (elements.maximizeBtn) {
+            elements.maximizeBtn.addEventListener('click', () => state.electronAPI.windowMaximize());
+        }
+        if (elements.closeBtn) {
+            elements.closeBtn.addEventListener('click', () => state.electronAPI.windowClose());
+        }
+    }
+
+    /**
+     * Setup Electron API event handlers
+     */
+    function setupElectronEventHandlers() {
+        if (!state.electronAPI) {
+            console.warn('Cannot setup Electron event handlers: API not available');
+            return;
+        }
+
+        // URL changed
+        state.electronAPI.onUrlChanged((url) => {
+            if (elements.urlBar) {
+                elements.urlBar.value = url;
+            }
+        });
+
+        // History updated
+        state.electronAPI.onHistoryUpdated((historyState) => {
+            updateNavButtons(historyState.canGoBack, historyState.canGoForward);
+        });
+
+        // Tor status changed
+        state.electronAPI.onTorStatusChanged(async (statusText) => {
+            console.log('Tor status changed:', statusText);
+
+            switch (statusText) {
+                case 'connected':
+                    state.torRunning = true;
+                    if (elements.status) {
+                        elements.status.textContent = 'Connected';
+                        elements.status.classList.add('connected');
+                    }
+
+                    try {
+                        const circuit = await state.electronAPI.getCircuitInfo();
+                        updateCircuitDisplay(circuit);
+                        updateDashboardDisplay();
+                        showNotification('Tor connected successfully!', 'success');
+                        startCircuitRefresh();
+                    } catch (error) {
+                        console.error('Error getting circuit after connection:', error);
+                    }
+                    break;
+
+                case 'disconnected':
+                    state.torRunning = false;
+                    if (elements.status) {
+                        elements.status.textContent = 'Disconnected';
+                        elements.status.classList.remove('connected');
+                    }
+                    state.currentCircuit = null;
+                    updateDashboardDisplay();
+                    showNotification('Tor disconnected', 'warning');
+                    stopCircuitRefresh();
+                    break;
+
+                case 'new_identity':
+                    try {
+                        const newCircuit = await state.electronAPI.getCircuitInfo();
+                        updateCircuitDisplay(newCircuit);
+                        updateDashboardDisplay();
+                        showNotification('New Tor identity created!', 'success');
+                    } catch (error) {
+                        console.error('Error getting new identity circuit:', error);
+                    }
+                    break;
+
+                case 'starting':
+                    if (elements.status) {
+                        elements.status.textContent = 'Starting Tor...';
+                        elements.status.classList.remove('connected');
+                    }
+                    break;
+
+                case 'stopping':
+                    if (elements.status) {
+                        elements.status.textContent = 'Stopping Tor...';
+                        elements.status.classList.remove('connected');
+                    }
+                    break;
+
+                case 'error':
+                    if (elements.status) {
+                        elements.status.textContent = 'Tor Error';
+                        elements.status.classList.remove('connected');
+                    }
+                    showNotification('Tor encountered an error', 'error');
+                    break;
+            }
+        });
+
+        // Circuit changed
+        state.electronAPI.onCircuitChanged((circuitData) => {
+            updateCircuitDisplay({ success: true, circuit: circuitData });
+            updateDashboardDisplay();
+        });
+
+        // Page title changed
+        state.electronAPI.onPageTitleChanged((title) => {
+            document.title = `${title} - Tor Browser`;
+        });
+
+        // Security level changed
+        state.electronAPI.onSecurityLevelChanged((level) => {
+            console.log('Security level changed:', level);
+            state.currentSecurityLevel = level;
+            updateDashboardDisplay();
+        });
+
+        console.log('✅ Electron event handlers setup complete');
+    }
+
+    /**
+     * Setup keyboard shortcuts
+     */
+    function setupKeyboardShortcuts() {
+        document.addEventListener('keydown', (e) => {
+            // Ctrl/Cmd + L to focus URL bar
+            if ((e.ctrlKey || e.metaKey) && e.key === 'l') {
+                e.preventDefault();
+                if (elements.urlBar) {
+                    elements.urlBar.focus();
+                    elements.urlBar.select();
                 }
             }
 
-            const result = await window.electronAPI.loadUrl(url);
-            if (result.success) {
-                urlBar.value = result.url;
-            } else {
-                alert('Failed to load: ' + result.error);
+            // Ctrl/Cmd + R to reload
+            if ((e.ctrlKey || e.metaKey) && e.key === 'r') {
+                e.preventDefault();
+                if (state.electronAPI) {
+                    state.electronAPI.reload();
+                }
             }
-        }
+
+            // F5 to reload
+            if (e.key === 'F5') {
+                e.preventDefault();
+                if (state.electronAPI) {
+                    state.electronAPI.reload();
+                }
+            }
+
+            // Alt + Left/Right for navigation
+            if (e.altKey) {
+                if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    if (state.electronAPI) {
+                        state.electronAPI.goBack();
+                    }
+                } else if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    if (state.electronAPI) {
+                        state.electronAPI.goForward();
+                    }
+                }
+            }
+
+            // Ctrl/Cmd + T for new identity
+            if ((e.ctrlKey || e.metaKey) && e.key === 't') {
+                e.preventDefault();
+                if (state.torRunning && state.electronAPI) {
+                    requestNewIdentity();
+                }
+            }
+
+            // Escape to close dashboard
+            if (e.key === 'Escape' && state.dashboardOpen) {
+                e.preventDefault();
+                if (elements.dashboardModal) {
+                    elements.dashboardModal.classList.remove('active');
+                    state.dashboardOpen = false;
+                    if (state.electronAPI) {
+                        state.electronAPI.toggleViewVisibility(true);
+                    }
+                }
+            }
+        });
     }
-});
 
-// Navigation buttons
-backBtn.addEventListener('click', () => {
-    window.electronAPI.goBack();
-});
+    // ==================== MAIN INITIALIZATION ====================
 
-forwardBtn.addEventListener('click', () => {
-    window.electronAPI.goForward();
-});
+    /**
+     * Initialize the application
+     */
+    async function initialize() {
+        console.log('🚀 Initializing Tor Browser...');
 
-reloadBtn.addEventListener('click', () => {
-    window.electronAPI.reload();
-});
+        try {
+            // Add notification styles
+            const style = document.createElement('style');
+            style.textContent = notificationStyles;
+            document.head.appendChild(style);
 
-// Window control buttons
-minimizeBtn.addEventListener('click', () => {
-    window.electronAPI.windowMinimize();
-});
+            // Initialize DOM elements
+            initializeElements();
 
-maximizeBtn.addEventListener('click', () => {
-    window.electronAPI.windowMaximize();
-});
+            // Initialize Electron API
+            initializeElectronAPI();
 
-closeBtn.addEventListener('click', () => {
-    window.electronAPI.windowClose();
-});
+            // Set initial status
+            if (elements.status) {
+                elements.status.textContent = 'Basic Browser';
+                elements.status.classList.remove('connected');
+            }
 
-// ==================== EVENT HANDLERS ====================
+            // Get initial history state
+            try {
+                if (state.electronAPI) {
+                    const historyState = await state.electronAPI.getHistoryState();
+                    updateNavButtons(historyState.canGoBack, historyState.canGoForward);
+                }
+            } catch (error) {
+                console.error('Error getting history state:', error);
+            }
 
-// Listen for URL changes
-window.electronAPI.onUrlChanged((url) => {
-    urlBar.value = url;
-    updateNavButtons();
-});
+            // Initialize state
+            await checkInitialTorStatus();
+            await checkInitialSecurityLevel();
 
-// Listen for Tor status changes
-window.electronAPI.onTorStatusChanged(async (statusText) => {
-    console.log('Tor status changed:', statusText);
+            // Setup all event listeners
+            setupUrlBarListeners();
+            setupNavigationListeners();
+            setupWindowControlListeners();
+            setupDashboardListeners();
+            setupElectronEventHandlers();
+            setupKeyboardShortcuts();
 
-    if (statusText === 'connected') {
-        torRunning = true;
-        status.textContent = 'Connected';
-        status.classList.add('connected');
-
-        // Get circuit info when Tor connects
-        const circuit = await window.electronAPI.getCircuitInfo();
-        updateCircuitDisplay(circuit);
-        updateDashboardDisplay();
-
-    } else if (statusText === 'disconnected') {
-        torRunning = false;
-        status.textContent = 'Disconnected';
-        status.classList.remove('connected');
-        currentCircuit = null;
-
-        // Close popup if open
-        const circuitPopup = document.getElementById('circuitPopup');
-        if (circuitPopup) circuitPopup.classList.remove('active');
-
-        updateDashboardDisplay();
-    } else if (statusText === 'new_identity') {
-        // Refresh circuit info after new identity
-        const circuit = await window.electronAPI.getCircuitInfo();
-        updateCircuitDisplay(circuit);
-        updateDashboardDisplay();
-        alert('New Tor identity created!');
-    }
-});
-
-// Listen for circuit changes
-window.electronAPI.onCircuitChanged((circuitData) => {
-    updateCircuitDisplay({ success: true, circuit: circuitData });
-    updateDashboardDisplay();
-});
-
-// Listen for page title changes
-window.electronAPI.onPageTitleChanged((title) => {
-    document.title = `${title} - Tor Browser`;
-});
-
-// ==================== TOR FUNCTIONS ====================
-
-async function startTorDaemon() {
-    status.textContent = '● Starting Tor...';
-
-    try {
-        const result = await window.electronAPI.startTor();
-        if (result.success) {
-            console.log('Tor started successfully:', result.message);
+            // Initial dashboard update
             updateDashboardDisplay();
-        } else {
-            alert('Failed to start Tor: ' + result.error);
-            status.textContent = '● Tor Failed';
-        }
-    } catch (error) {
-        console.error('Error starting Tor:', error);
-        status.textContent = '● Error';
-    }
-}
 
-async function stopTorDaemon() {
-    status.textContent = '● Stopping Tor...';
-
-    try {
-        const result = await window.electronAPI.stopTor();
-        if (result.success) {
-            console.log('Tor stopped successfully');
-            updateDashboardDisplay();
-        } else {
-            alert('Failed to stop Tor: ' + result.error);
-        }
-    } catch (error) {
-        console.error('Error stopping Tor:', error);
-    }
-}
-
-async function requestNewIdentity() {
-    if (!torRunning) {
-        alert('Tor is not running. Start Tor first.');
-        return;
-    }
-
-    try {
-        const result = await window.electronAPI.newIdentity();
-        if (result.success) {
-            console.log('New identity created:', result.message);
-        } else {
-            alert('Failed to create new identity: ' + result.error);
-        }
-    } catch (error) {
-        console.error('Error creating new identity:', error);
-    }
-}
-
-// ==================== DASHBOARD FUNCTIONS ====================
-
-function updateDashboardDisplay() {
-    // Hide the website content so the modal is visible
-    window.electronAPI.toggleViewVisibility(false);
-    // Update Tor toggle button
-    const torToggleBtn = document.getElementById('dashboardTorToggleBtn');
-    const newIdentityBtn = document.getElementById('dashboardNewIdentityBtn');
-
-    if (torToggleBtn) {
-        if (torRunning) {
-            torToggleBtn.textContent = 'Stop Tor';
-            torToggleBtn.classList.remove('primary');
-            torToggleBtn.classList.add('secondary');
-            if (newIdentityBtn) newIdentityBtn.disabled = false;
-        } else {
-            torToggleBtn.textContent = 'Start Tor';
-            torToggleBtn.classList.remove('secondary');
-            torToggleBtn.classList.add('primary');
-            if (newIdentityBtn) newIdentityBtn.disabled = true;
+            console.log('✅ Tor Browser initialized successfully');
+        } catch (error) {
+            console.error('❌ Failed to initialize Tor Browser:', error);
+            showNotification(`Failed to initialize: ${error.message}`, 'error');
         }
     }
 
-    // Update circuit display in dashboard
-    const circuitInfo = document.getElementById('dashboardCircuitInfo');
-    if (circuitInfo) {
-        if (currentCircuit && currentCircuit.nodes) {
-            const countries = currentCircuit.nodes.map(n => n.country || '🌐').join(' → ');
-            const nodeCount = currentCircuit.nodes.length;
-            circuitInfo.textContent = `Circuit: ${countries} (${nodeCount} hops)`;
-            circuitInfo.title = `Circuit ID: ${currentCircuit.id || 'Unknown'}`;
-        } else {
-            circuitInfo.textContent = 'Circuit: Not connected';
-            circuitInfo.title = 'Click for details';
-        }
-    }
+    // ==================== PUBLIC API ====================
 
-    // Update circuit stats in dashboard
-    const circuitId = document.getElementById('dashboardCircuitId');
-    const circuitHops = document.getElementById('dashboardCircuitHops');
-    const circuitStatus = document.getElementById('dashboardCircuitStatus');
+    return {
+        // Public methods
+        initialize,
+        startTorDaemon,
+        stopTorDaemon,
+        requestNewIdentity,
+        setSecurityLevel,
+        clearCache,
+        clearCookies,
+        showNotification,
 
-    if (circuitId) circuitId.textContent = currentCircuit?.id || '-';
-    if (circuitHops) circuitHops.textContent = currentCircuit?.nodes?.length || 0;
-    if (circuitStatus) circuitStatus.textContent = currentCircuit?.status || 'Inactive';
+        // State getters (for debugging)
+        getState: () => ({ ...state }),
+        getElements: () => ({ ...elements })
+    };
+})();
 
-    // Update circuit visualization in dashboard
-    updateDashboardCircuitVisualization();
+// ==================== DOCUMENT READY ====================
 
-    // Update security level buttons
-    const securityLow = document.getElementById('dashboardSecurityLow');
-    const securityMedium = document.getElementById('dashboardSecurityMedium');
-    const securityHigh = document.getElementById('dashboardSecurityHigh');
-
-    if (securityLow && securityMedium && securityHigh) {
-        securityLow.classList.toggle('active', currentSecurityLevel === 'low');
-        securityMedium.classList.toggle('active', currentSecurityLevel === 'medium');
-        securityHigh.classList.toggle('active', currentSecurityLevel === 'high');
-    }
-}
-
-function updateDashboardCircuitVisualization() {
-    const nodes = document.querySelectorAll('.circuit-node-dashboard');
-    const flags = document.querySelectorAll('.node-flag-dashboard');
-    const infos = document.querySelectorAll('.node-info-dashboard');
-
-    if (currentCircuit && currentCircuit.nodes) {
-        currentCircuit.nodes.forEach((node, index) => {
-            if (flags[index]) {
-                flags[index].textContent = node.country || '🌐';
-            }
-            if (infos[index]) {
-                infos[index].textContent = node.nickname || `Node ${index + 1}`;
-                infos[index].title = `IP: ${node.ip || 'Hidden'}`;
-            }
-        });
-    } else {
-        nodes.forEach((node, index) => {
-            let nodeType = 'Guard Node';
-            if (index === 1) nodeType = 'Middle Node';
-            if (index === 2) nodeType = 'Exit Node';
-
-            if (flags[index]) flags[index].textContent = '🌐';
-            if (infos[index]) {
-                infos[index].textContent = nodeType;
-                infos[index].title = '';
-            }
-        });
-    }
-}
-
-// ==================== SECURITY FUNCTIONS ====================
-
-async function setSecurityLevel(level) {
-    try {
-        const result = await window.electronAPI.setSecurityLevel(level);
-        if (result.success) {
-            currentSecurityLevel = level;
-            updateDashboardDisplay();
-            console.log(`Security level set to ${level}`);
-        } else {
-            alert('Failed to set security level: ' + result.error);
-        }
-    } catch (error) {
-        console.error('Error setting security level:', error);
-    }
-}
-
-async function clearCache() {
-    try {
-        const result = await window.electronAPI.clearCache();
-        if (result.success) {
-            console.log('Cache cleared');
-            alert('Cache cleared successfully');
-        } else {
-            alert('Failed to clear cache: ' + result.error);
-        }
-    } catch (error) {
-        console.error('Error clearing cache:', error);
-    }
-}
-
-async function clearCookies() {
-    try {
-        const result = await window.electronAPI.clearCookies();
-        if (result.success) {
-            console.log('Cookies cleared');
-            alert('Cookies cleared successfully');
-        } else {
-            alert('Failed to clear cookies: ' + result.error);
-        }
-    } catch (error) {
-        console.error('Error clearing cookies:', error);
-    }
-}
-
-// ==================== CIRCUIT FUNCTIONS ====================
-
-function updateCircuitDisplay(circuitResult) {
-    if (!circuitResult.success || !circuitResult.circuit) {
-        currentCircuit = null;
-        return;
-    }
-    currentCircuit = circuitResult.circuit;
-}
-// ==================== HELPER FUNCTIONS ====================
-
-async function updateNavButtons() {
-    // You could add logic here to enable/disable back/forward buttons
-    // based on browser history (would need additional IPC methods)
-    const url = await window.electronAPI.getUrl();
-    console.log('Current URL:', url);
-}
-
-// Initial status
-status.textContent = 'Basic Browser';
-status.classList.remove('connected');
-
-// Initial Tor check
-async function checkInitialTorStatus() {
-    try {
-        const torStatus = await window.electronAPI.getTorStatus();
-        if (torStatus.running) {
-            torRunning = true;
-            status.textContent = 'Tor Connected';
-            status.classList.add('connected');
-
-            // Get initial circuit info
-            const circuit = await window.electronAPI.getCircuitInfo();
-            updateCircuitDisplay(circuit);
-        } else {
-            torRunning = false;
-        }
-
-        // Get current security level
-        const securityResult = await window.electronAPI.getSecurityLevel();
-        currentSecurityLevel = securityResult.level;
-
-        updateDashboardDisplay();
-
-    } catch (error) {
-        console.error('Error checking initial Tor status:', error);
-    }
-}
-
-// Setup dashboard event listeners (called once on load)
-function setupDashboardListeners() {
-    // Dashboard button - toggle dashboard modal
-    const dashboardBtn = document.getElementById('dashboardBtn');
-    if (dashboardBtn) {
-        dashboardBtn.addEventListener('click', () => {
-            const dashboardModal = document.getElementById('dashboardModal');
-            if (dashboardModal) {
-                dashboardModal.classList.add('active');
-                updateDashboardDisplay();
-            }
-        });
-    }
-
-    const dashboardModal = document.getElementById('dashboardModal');
-    const closeDashboardBtn = document.getElementById('closeDashboardBtn');
-    const torToggleBtn = document.getElementById('dashboardTorToggleBtn');
-    const newIdentityBtn = document.getElementById('dashboardNewIdentityBtn');
-    const securityLow = document.getElementById('dashboardSecurityLow');
-    const securityMedium = document.getElementById('dashboardSecurityMedium');
-    const securityHigh = document.getElementById('dashboardSecurityHigh');
-    const clearCacheBtn = document.getElementById('dashboardClearCacheBtn');
-    const clearCookiesBtn = document.getElementById('dashboardClearCookiesBtn');
-    const circuitInfo = document.getElementById('dashboardCircuitInfo');
-
-    // Close dashboard
-    if (closeDashboardBtn) {
-        closeDashboardBtn.addEventListener('click', () => {
-            if (dashboardModal) {
-                dashboardModal.classList.remove('active');
-                // Restore the website content
-                window.electronAPI.toggleViewVisibility(true);
-            }
-        });
-    }
-
-    // Close dashboard when clicking outside
-    if (dashboardModal) {
-        dashboardModal.addEventListener('click', (e) => {
-            if (e.target === dashboardModal) {
-                dashboardModal.classList.remove('active');
-            }
-        });
-    }
-
-    // Tor toggle
-    if (torToggleBtn) {
-        torToggleBtn.addEventListener('click', async () => {
-            if (torRunning) {
-                await stopTorDaemon();
-            } else {
-                await startTorDaemon();
-            }
-        });
-    }
-
-    // New identity
-    if (newIdentityBtn) {
-        newIdentityBtn.addEventListener('click', requestNewIdentity);
-    }
-
-    // Security levels
-    if (securityLow) {
-        securityLow.addEventListener('click', () => setSecurityLevel('low'));
-    }
-    if (securityMedium) {
-        securityMedium.addEventListener('click', () => setSecurityLevel('medium'));
-    }
-    if (securityHigh) {
-        securityHigh.addEventListener('click', () => setSecurityLevel('high'));
-    }
-
-    // Clear cache
-    if (clearCacheBtn) {
-        clearCacheBtn.addEventListener('click', clearCache);
-    }
-
-    // Clear cookies
-    if (clearCookiesBtn) {
-        clearCookiesBtn.addEventListener('click', clearCookies);
-    }
-}
-
-// Run setup after DOM is fully loaded
 document.addEventListener('DOMContentLoaded', () => {
-    checkInitialTorStatus();
-    setupDashboardListeners();
-
-    // Initial dashboard update
-    updateDashboardDisplay();
+    TorBrowser.initialize().catch(error => {
+        console.error('Failed to initialize Tor Browser:', error);
+    });
 });
 
-// Keyboard shortcuts
-document.addEventListener('keydown', (e) => {
-    // Ctrl/Cmd + L to focus URL bar
-    if ((e.ctrlKey || e.metaKey) && e.key === 'l') {
-        e.preventDefault();
-        urlBar.focus();
-        urlBar.select();
-    }
-
-    // Ctrl/Cmd + R to reload
-    if ((e.ctrlKey || e.metaKey) && e.key === 'r') {
-        e.preventDefault();
-        window.electronAPI.reload();
-    }
-
-    // F5 to reload
-    if (e.key === 'F5') {
-        e.preventDefault();
-        window.electronAPI.reload();
-    }
-
-    // Alt + Left/Right for navigation
-    if (e.altKey) {
-        if (e.key === 'ArrowLeft') {
-            e.preventDefault();
-            window.electronAPI.goBack();
-        } else if (e.key === 'ArrowRight') {
-            e.preventDefault();
-            window.electronAPI.goForward();
-        }
-    }
-
-    // Ctrl/Cmd + T for new identity (Tor shortcut)
-    if ((e.ctrlKey || e.metaKey) && e.key === 't') {
-        e.preventDefault();
-        if (torRunning) {
-            requestNewIdentity();
-        }
-    }
-
-    // Escape to close modals
-    if (e.key === 'Escape') {
-        const dashboardModal = document.getElementById('dashboardModal');
-
-        if (dashboardModal && dashboardModal.classList.contains('active')) {
-            e.preventDefault();
-            dashboardModal.classList.remove('active');
-        }
-    }
-});
+// Make TorBrowser available globally for debugging
+window.TorBrowser = TorBrowser;
