@@ -307,16 +307,16 @@ const TorBrowser = (() => {
     async function startTorDaemon() {
         console.log('🔄 Starting Tor daemon...');
 
-        const originalText = elements.status?.textContent || 'Disconnected';
+        const originalText = elements.status?.innerHTML || 'Disconnected';
         if (elements.status) {
-            elements.status.textContent = '● Starting Tor...';
+            elements.status.innerHTML = 'Starting Tor<span class="loading-dots"></span>';
             elements.status.classList.remove('connected');
         }
 
         const torToggleBtn = document.getElementById('dashboardTorToggleBtn');
         if (torToggleBtn) {
             torToggleBtn.disabled = true;
-            torToggleBtn.textContent = 'Starting...';
+            torToggleBtn.innerHTML = 'Starting<span class="loading-dots"></span>';
         }
 
         try {
@@ -341,7 +341,7 @@ const TorBrowser = (() => {
             console.error('❌ Error starting Tor:', error);
 
             if (elements.status) {
-                elements.status.textContent = '● Tor Failed';
+                elements.status.textContent = '❌ Tor Failed';
             }
 
             showNotification(`Error starting Tor: ${error.message}`, 'error');
@@ -367,14 +367,14 @@ const TorBrowser = (() => {
 
         const originalText = elements.status?.textContent || 'Connected';
         if (elements.status) {
-            elements.status.textContent = '● Stopping Tor...';
+            elements.status.innerHTML = 'Stopping Tor<span class="loading-dots"></span>';
             elements.status.classList.remove('connected');
         }
 
         const torToggleBtn = document.getElementById('dashboardTorToggleBtn');
         if (torToggleBtn) {
             torToggleBtn.disabled = true;
-            torToggleBtn.textContent = 'Stopping...';
+            torToggleBtn.innerHTML = 'Stopping<span class="loading-dots"></span>';
         }
 
         try {
@@ -399,7 +399,7 @@ const TorBrowser = (() => {
             console.error('❌ Error stopping Tor:', error);
 
             if (elements.status) {
-                elements.status.textContent = '● Tor Error';
+                elements.status.textContent = '❌ Tor Error';
             }
 
             showNotification(`Error stopping Tor: ${error.message}`, 'error');
@@ -431,7 +431,7 @@ const TorBrowser = (() => {
         const newIdentityBtn = document.getElementById('dashboardNewIdentityBtn');
         if (newIdentityBtn) {
             newIdentityBtn.disabled = true;
-            newIdentityBtn.textContent = 'Creating...';
+            newIdentityBtn.innerHTML = 'Creating<span class="loading-dots"></span>';
         }
 
         try {
@@ -814,7 +814,7 @@ const TorBrowser = (() => {
                 if (index === 1) nodeType = 'Middle Node';
                 if (index === 2) nodeType = 'Exit Node';
 
-                if (flags[index]) flags[index].textContent = '🌐';
+                if (flags[index]) flags[index].textContent = flags[index].flag;
                 if (infos[index]) {
                     infos[index].textContent = nodeType;
                     infos[index].title = '';
@@ -895,33 +895,57 @@ const TorBrowser = (() => {
             elements.dashboardBtn.addEventListener('click', async () => {
                 console.log('📊 Opening dashboard...');
 
-                if (state.torRunning && state.electronAPI) {
-                    try {
-                        const circuit = await state.electronAPI.getCircuitInfo();
-                        updateCircuitDisplay(circuit);
-                    } catch (error) {
-                        console.error('Error getting circuit info:', error);
+                // Store original button state
+                const originalText = elements.dashboardBtn.textContent;
+                const originalHTML = elements.dashboardBtn.innerHTML;
+
+                // Show loading state on button
+                elements.dashboardBtn.disabled = true;
+                elements.dashboardBtn.innerHTML = 'Loading<span class="loading-dots"></span>'
+                elements.dashboardBtn.style.opacity = '0.7';
+                elements.dashboardBtn.style.cursor = 'wait';
+
+                try {
+                    // Fetch circuit info if Tor is running
+                    if (state.torRunning && state.electronAPI) {
+                        try {
+                            const circuit = await state.electronAPI.getCircuitInfo();
+                            updateCircuitDisplay(circuit);
+                        } catch (error) {
+                            console.error('Error getting circuit info:', error);
+                        }
                     }
-                }
 
-                if (dashboardModal) {
-                    elements.dashboardBtn.disabled = true;
-                    elements.dashboardBtn.textContent = 'Opening...';
+                    if (dashboardModal) {
+                        elements.dashboardBtn.disabled = true;
+                        elements.dashboardBtn.innerHTML = 'Opening<span class="loading-dots"></span>';
 
-                    try {
                         await state.electronAPI.toggleViewVisibility(false);
                         dashboardModal.classList.add('active');
                         state.dashboardOpen = true;
                         updateDashboardDisplay();
                         updatePreviousState(); // Set initial state snapshot
-                    } catch (error) {
-                        console.error('Error opening dashboard:', error);
-                        showNotification('Failed to open dashboard', 'error');
-                    } finally {
-                        elements.dashboardBtn.disabled = false;
-                        elements.dashboardBtn.textContent = '📊 Dashboard';
+                        console.log('✅ Dashboard opened');
                     }
+                } catch (error) {
+                    console.error('❌ Error opening dashboard:', error);
+                    showNotification('Failed to open dashboard', 'error');
+                    // Try to restore BrowserView on error
+                    try {
+                        await state.electronAPI.toggleViewVisibility(true);
+                    } catch (toggleError) {
+                        console.error('Failed to restore BrowserView:', toggleError);
+                    }
+                } finally {
+                    // Always restore button state
+                    elements.dashboardBtn.disabled = false;
+                    elements.dashboardBtn.innerHTML = originalHTML;
+                    elements.dashboardBtn.textContent = originalText;
+                    elements.dashboardBtn.style.opacity = '';
+                    elements.dashboardBtn.style.cursor = '';
                 }
+
+
             });
         }
 
@@ -932,6 +956,12 @@ const TorBrowser = (() => {
                     dashboardModal.classList.remove('active');
                     state.dashboardOpen = false;
                     state.electronAPI.toggleViewVisibility(true);
+
+                    // Ensure dashboard button is restored
+                    if (elements.dashboardBtn) {
+                        elements.dashboardBtn.disabled = false;
+                        elements.dashboardBtn.textContent = '📊 Dashboard';
+                    }
                 }
             });
         }
@@ -942,6 +972,12 @@ const TorBrowser = (() => {
                     dashboardModal.classList.remove('active');
                     state.dashboardOpen = false;
                     state.electronAPI.toggleViewVisibility(true);
+
+                    // Ensure dashboard button is restored
+                    if (elements.dashboardBtn) {
+                        elements.dashboardBtn.disabled = false;
+                        elements.dashboardBtn.textContent = '📊 Dashboard';
+                    }
                 }
             });
         }
@@ -953,6 +989,12 @@ const TorBrowser = (() => {
                     dashboardModal.classList.remove('active');
                     state.dashboardOpen = false;
                     state.electronAPI.toggleViewVisibility(true);
+
+                    // Ensure dashboard button is restored
+                    if (elements.dashboardBtn) {
+                        elements.dashboardBtn.disabled = false;
+                        elements.dashboardBtn.textContent = '📊 Dashboard';
+                    }
                 }
             });
         }
@@ -1007,7 +1049,7 @@ const TorBrowser = (() => {
                 console.warn('Electron API not available, skipping Tor status check');
                 state.torRunning = false;
                 if (elements.status) {
-                    elements.status.textContent = '● Disconnected';
+                    elements.status.textContent = 'Disconnected';
                     elements.status.classList.remove('connected');
                 }
                 return;
@@ -1019,7 +1061,7 @@ const TorBrowser = (() => {
             if (torStatus.running && torStatus.connected) {
                 state.torRunning = true;
                 if (elements.status) {
-                    elements.status.textContent = '● Tor Connected';
+                    elements.status.textContent = 'Tor Connected';
                     elements.status.classList.add('connected');
                 }
 
@@ -1033,12 +1075,12 @@ const TorBrowser = (() => {
             } else if (torStatus.running) {
                 state.torRunning = true;
                 if (elements.status) {
-                    elements.status.textContent = '● Tor Starting...';
+                    elements.status.innerHTML = 'Tor Starting<span class="loading-dots"></span>';
                 }
             } else {
                 state.torRunning = false;
                 if (elements.status) {
-                    elements.status.textContent = '● Disconnected';
+                    elements.status.textContent = 'Disconnected';
                     elements.status.classList.remove('connected');
                 }
             }
@@ -1046,7 +1088,7 @@ const TorBrowser = (() => {
             console.error('Error checking initial Tor status:', error);
             state.torRunning = false;
             if (elements.status) {
-                elements.status.textContent = '● Error';
+                elements.status.textContent = 'Error';
             }
         }
     }
@@ -1219,14 +1261,14 @@ const TorBrowser = (() => {
 
                 case 'starting':
                     if (elements.status) {
-                        elements.status.textContent = 'Starting Tor...';
+                        elements.status.innerHTML = 'Starting Tor<span class="loading-dots"></span>';
                         elements.status.classList.remove('connected');
                     }
                     break;
 
                 case 'stopping':
                     if (elements.status) {
-                        elements.status.textContent = 'Stopping Tor...';
+                        elements.status.innerHTML = 'Stopping Tor<span class="loading-dots"></span>';
                         elements.status.classList.remove('connected');
                     }
                     break;

@@ -500,6 +500,19 @@
             padding: 0 10px;
         }
 
+        /* Add to existing styles in index.html */
+        .loading-dots::after {
+            content: '';
+            animation: dots 1.5s steps(4, end) infinite;
+        }
+
+        @keyframes dots {
+            0%, 20% { content: ''; }
+            40% { content: '.'; }
+            60% { content: '..'; }
+            80%, 100% { content: '...'; }
+        }
+
         /* Loading animation for buttons */
         .loading {
             display: inline-block;
