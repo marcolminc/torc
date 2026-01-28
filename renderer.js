@@ -13,7 +13,14 @@ const TorBrowser = (() => {
         currentSecurityLevel: 'medium',
         circuitRefreshInterval: null,
         dashboardOpen: false,
-        electronAPI: null
+        electronAPI: null,
+        isChangingSecurityLevel: false,
+        // Track previous state to detect changes
+        previousState: {
+            torRunning: false,
+            currentCircuit: null,
+            currentSecurityLevel: 'medium'
+        }
     };
 
     // DOM Elements cache
@@ -93,7 +100,59 @@ const TorBrowser = (() => {
         high: 'High: Maximum privacy. All fingerprinting blocked, permissions restricted.'
     };
 
+    // Security level button colors
+    const securityButtonStyles = {
+        low: {
+            background: '#dcfce7',
+            border: '2px solid #10b981',
+            color: '#065f46'
+        },
+        medium: {
+            background: '#fef3c7',
+            border: '2px solid #f59e0b',
+            color: '#92400e'
+        },
+        high: {
+            background: '#fee2e2',
+            border: '2px solid #ef4444',
+            color: '#991b1b'
+        }
+    };
+
     // ==================== UTILITY FUNCTIONS ====================
+
+    /**
+     * Check if state has changed significantly
+     */
+    function hasStateChanged() {
+        // Check if torRunning changed
+        if (state.torRunning !== state.previousState.torRunning) {
+            return true;
+        }
+
+        // Check if security level changed
+        if (state.currentSecurityLevel !== state.previousState.currentSecurityLevel) {
+            return true;
+        }
+
+        // Check if circuit changed (simplified check)
+        if (state.currentCircuit?.id !== state.previousState.currentCircuit?.id) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Update previous state snapshot
+     */
+    function updatePreviousState() {
+        state.previousState = {
+            torRunning: state.torRunning,
+            currentSecurityLevel: state.currentSecurityLevel,
+            currentCircuit: state.currentCircuit ? { ...state.currentCircuit } : null
+        };
+    }
 
     /**
      * Initialize DOM element references
@@ -128,7 +187,6 @@ const TorBrowser = (() => {
                 return true;
             } else {
                 console.warn('⚠️ Electron API not found, using mock API');
-                // Create mock API for graceful degradation
                 state.electronAPI = createMockAPI();
                 return false;
             }
@@ -144,40 +202,26 @@ const TorBrowser = (() => {
      */
     function createMockAPI() {
         return {
-            // Browser navigation
-            loadUrl: async (url) => {
-                console.warn('Mock API: loadUrl called with', url);
-                return { success: false, error: 'Electron API not available' };
-            },
+            loadUrl: async () => ({ success: false, error: 'Electron API not available' }),
             goBack: async () => console.warn('Mock API: goBack called'),
             goForward: async () => console.warn('Mock API: goForward called'),
             reload: async () => console.warn('Mock API: reload called'),
             getUrl: async () => 'about:blank',
-
-            // History
             getHistoryState: async () => ({ canGoBack: false, canGoForward: false, currentUrl: '' }),
-
-            // Tor management
             startTor: async () => ({ success: false, error: 'Tor not available' }),
             stopTor: async () => ({ success: false, error: 'Tor not available' }),
             getTorStatus: async () => ({ running: false, connected: false }),
             getCircuitInfo: async () => ({ success: false, error: 'Circuit not available' }),
             newIdentity: async () => ({ success: false, error: 'Tor not available' }),
-
-            // Security
             setSecurityLevel: async () => ({ success: false, error: 'Security API not available' }),
             getSecurityLevel: async () => ({ level: 'medium' }),
             clearCache: async () => ({ success: false, error: 'Cache API not available' }),
             clearCookies: async () => ({ success: false, error: 'Cookies API not available' }),
-
-            // Window controls
             windowMinimize: () => console.warn('Mock API: windowMinimize called'),
             windowMaximize: () => console.warn('Mock API: windowMaximize called'),
             windowClose: () => console.warn('Mock API: windowClose called'),
             isMaximized: async () => false,
             toggleViewVisibility: async () => console.warn('Mock API: toggleViewVisibility called'),
-
-            // Event listeners (no-op)
             onUrlChanged: () => () => {},
             onHistoryUpdated: () => () => {},
             onTorStatusChanged: () => () => {},
@@ -240,6 +284,21 @@ const TorBrowser = (() => {
         elements.forwardBtn.style.opacity = canGoForward ? '1' : '0.4';
     }
 
+    /**
+     * Debounce function to prevent rapid repeated calls
+     */
+    function debounce(func, wait) {
+        let timeout;
+        return function executedFunction(...args) {
+            const later = () => {
+                clearTimeout(timeout);
+                func(...args);
+            };
+            clearTimeout(timeout);
+            timeout = setTimeout(later, wait);
+        };
+    }
+
     // ==================== TOR MANAGEMENT ====================
 
     /**
@@ -270,8 +329,6 @@ const TorBrowser = (() => {
             if (result.success) {
                 console.log('✅ Tor started successfully:', result.message);
                 showNotification('Tor started successfully!', 'success');
-
-                // Update status will happen via onTorStatusChanged event
             } else {
                 console.error('❌ Failed to start Tor:', result.error);
                 showNotification(`Failed to start Tor: ${result.error}`, 'error');
@@ -289,13 +346,15 @@ const TorBrowser = (() => {
 
             showNotification(`Error starting Tor: ${error.message}`, 'error');
         } finally {
-            // Reset button state after delay
             setTimeout(() => {
                 if (torToggleBtn) {
                     torToggleBtn.disabled = false;
                     torToggleBtn.textContent = state.torRunning ? 'Stop Tor' : 'Start Tor';
                 }
-                updateDashboardDisplay();
+                // Only update dashboard if it's open
+                if (state.dashboardOpen) {
+                    updateDashboardDisplay();
+                }
             }, 1000);
         }
     }
@@ -345,13 +404,15 @@ const TorBrowser = (() => {
 
             showNotification(`Error stopping Tor: ${error.message}`, 'error');
         } finally {
-            // Reset button state after delay
             setTimeout(() => {
                 if (torToggleBtn) {
                     torToggleBtn.disabled = false;
                     torToggleBtn.textContent = 'Start Tor';
                 }
-                updateDashboardDisplay();
+                // Only update dashboard if it's open
+                if (state.dashboardOpen) {
+                    updateDashboardDisplay();
+                }
             }, 1000);
         }
     }
@@ -391,7 +452,6 @@ const TorBrowser = (() => {
             console.error('❌ Error creating new identity:', error);
             showNotification(`Error creating new identity: ${error.message}`, 'error');
         } finally {
-            // Reset button state after delay
             setTimeout(() => {
                 const btn = document.getElementById('dashboardNewIdentityBtn');
                 if (btn) {
@@ -415,7 +475,11 @@ const TorBrowser = (() => {
                 try {
                     const circuit = await state.electronAPI.getCircuitInfo();
                     updateCircuitDisplay(circuit);
-                    updateDashboardDisplay();
+                    // Only update dashboard if it's open AND circuit changed
+                    if (state.dashboardOpen && hasStateChanged()) {
+                        updateDashboardDisplay();
+                        updatePreviousState();
+                    }
                 } catch (error) {
                     console.log('Circuit refresh error:', error.message);
                 }
@@ -438,26 +502,119 @@ const TorBrowser = (() => {
     /**
      * Set security level
      */
+    /**
+     * Set security level
+     */
+    /**
+     * Set security level
+     */
     async function setSecurityLevel(level) {
-        console.log(`🔒 Setting security level to: ${level}`);
+        console.log(`🔒 UI: Setting security level to: ${level}`);
+        console.log(`🔒 Current level: ${state.currentSecurityLevel}`);
+
+        // Don't do anything if already at this level
+        if (state.currentSecurityLevel === level) {
+            console.log(`🔒 Already at security level: ${level}`);
+            showNotification(`Already at ${level.toUpperCase()} security`, 'info');
+            return true;
+        }
+
+        // Store current state for potential rollback
+        const previousLevel = state.currentSecurityLevel;
+
+        // Set a flag to prevent event handler from creating infinite loop
+        state.isChangingSecurityLevel = true;
+
+        // Show immediate feedback
+        showNotification(`Changing security level to ${level.toUpperCase()}...`, 'info');
 
         try {
             if (!state.electronAPI) {
+                console.error('❌ Electron API not available');
                 throw new Error('Electron API not available');
             }
 
-            const result = await state.electronAPI.setSecurityLevel(level);
+            console.log(`🔒 Calling electronAPI.setSecurityLevel('${level}')`);
 
-            if (result.success) {
+            // Test if IPC channel exists by making a simpler call first
+            console.log('🔒 Testing IPC connection with getSecurityLevel...');
+            try {
+                const testResult = await state.electronAPI.getSecurityLevel();
+                console.log('🔒 IPC test successful:', testResult);
+            } catch (testError) {
+                console.error('❌ IPC test failed:', testError);
+            }
+
+            // Create timeout promise with shorter timeout for debugging
+            const timeoutPromise = new Promise((_, reject) => {
+                setTimeout(() => {
+                    console.error('❌ IPC timeout - main process not responding');
+                    reject(new Error('IPC timeout after 3 seconds'));
+                }, 3000);
+            });
+
+            const ipcPromise = state.electronAPI.setSecurityLevel(level);
+            console.log('🔒 IPC promise created, awaiting response...');
+
+            const result = await Promise.race([ipcPromise, timeoutPromise]);
+            console.log(`🔒 IPC Result received:`, result);
+
+            if (result && result.success) {
+                console.log(`✅ Security level change successful: ${level}`);
+
+                // Update UI immediately
                 state.currentSecurityLevel = level;
-                updateDashboardDisplay();
-                showNotification(`Security level changed to ${level.toUpperCase()}. Page will reload.`, 'info');
+                updateSecurityButtons();
+
+                const securityDesc = document.getElementById('securityDescription');
+                if (securityDesc) {
+                    securityDesc.textContent = securityDescriptions[level] || securityDescriptions.medium;
+                    securityDesc.setAttribute('data-level', level);
+                }
+
+                // Show success notification
+                showNotification(`Security level changed to ${level.toUpperCase()}!`, 'success');
+
+                // Clear the flag
+                state.isChangingSecurityLevel = false;
+                return true;
             } else {
-                showNotification(`Failed to set security level: ${result.error}`, 'error');
+                // Handle failed result
+                const errorMsg = result ? result.error : 'Unknown error';
+                console.error(`❌ IPC returned failure: ${errorMsg}`);
+
+                // Rollback on failure
+                state.currentSecurityLevel = previousLevel;
+                updateSecurityButtons();
+
+                const securityDesc = document.getElementById('securityDescription');
+                if (securityDesc) {
+                    securityDesc.textContent = securityDescriptions[previousLevel] || securityDescriptions.medium;
+                    securityDesc.setAttribute('data-level', previousLevel);
+                }
+
+                showNotification(`Failed to change security level: ${errorMsg}`, 'error');
+
+                state.isChangingSecurityLevel = false;
+                return false;
             }
         } catch (error) {
             console.error('❌ Error setting security level:', error);
-            showNotification(`Error setting security level: ${error.message}`, 'error');
+
+            // Rollback on error
+            state.currentSecurityLevel = previousLevel;
+            updateSecurityButtons();
+
+            const securityDesc = document.getElementById('securityDescription');
+            if (securityDesc) {
+                securityDesc.textContent = securityDescriptions[previousLevel] || securityDescriptions.medium;
+                securityDesc.setAttribute('data-level', previousLevel);
+            }
+
+            showNotification(`Error changing security level: ${error.message}`, 'error');
+
+            state.isChangingSecurityLevel = false;
+            return false;
         }
     }
 
@@ -525,9 +682,14 @@ const TorBrowser = (() => {
     // ==================== DASHBOARD MANAGEMENT ====================
 
     /**
-     * Update dashboard display
+     * Update dashboard display (only when dashboard is open and state changed)
      */
     function updateDashboardDisplay() {
+        // Only update if dashboard is actually open
+        if (!state.dashboardOpen) {
+            return;
+        }
+
         // Update Tor toggle button
         const torToggleBtn = document.getElementById('dashboardTorToggleBtn');
         const newIdentityBtn = document.getElementById('dashboardNewIdentityBtn');
@@ -589,6 +751,10 @@ const TorBrowser = (() => {
         const descElement = document.getElementById('securityDescription');
         if (descElement) {
             descElement.textContent = securityDescriptions[state.currentSecurityLevel] || securityDescriptions.medium;
+            descElement.style.color = state.currentSecurityLevel === 'high' ? '#f87171' :
+                state.currentSecurityLevel === 'low' ? '#4ade80' :
+                    '#60a5fa';
+            descElement.setAttribute('data-level', state.currentSecurityLevel);
         }
     }
 
@@ -660,13 +826,46 @@ const TorBrowser = (() => {
         const securityHigh = document.getElementById('dashboardSecurityHigh');
 
         if (securityLow && securityMedium && securityHigh) {
+            // Remove active class from all
             securityLow.classList.remove('active');
             securityMedium.classList.remove('active');
             securityHigh.classList.remove('active');
 
-            if (state.currentSecurityLevel === 'low') securityLow.classList.add('active');
-            if (state.currentSecurityLevel === 'medium') securityMedium.classList.add('active');
-            if (state.currentSecurityLevel === 'high') securityHigh.classList.add('active');
+            // Reset all button styles
+            securityLow.style.backgroundColor = '';
+            securityLow.style.border = '';
+            securityLow.style.color = '';
+            securityMedium.style.backgroundColor = '';
+            securityMedium.style.border = '';
+            securityMedium.style.color = '';
+            securityHigh.style.backgroundColor = '';
+            securityHigh.style.border = '';
+            securityHigh.style.color = '';
+
+            // Add active class and styles to current level
+            const currentStyle = securityButtonStyles[state.currentSecurityLevel];
+            if (state.currentSecurityLevel === 'low' && securityLow) {
+                securityLow.classList.add('active');
+                securityLow.style.backgroundColor = currentStyle.background;
+                securityLow.style.border = currentStyle.border;
+                securityLow.style.color = currentStyle.color;
+                securityLow.style.fontWeight = 'bold';
+                securityLow.setAttribute('data-level', 'low');
+            } else if (state.currentSecurityLevel === 'medium' && securityMedium) {
+                securityMedium.classList.add('active');
+                securityMedium.style.backgroundColor = currentStyle.background;
+                securityMedium.style.border = currentStyle.border;
+                securityMedium.style.color = currentStyle.color;
+                securityMedium.style.fontWeight = 'bold';
+                securityMedium.setAttribute('data-level', 'medium');
+            } else if (state.currentSecurityLevel === 'high' && securityHigh) {
+                securityHigh.classList.add('active');
+                securityHigh.style.backgroundColor = currentStyle.background;
+                securityHigh.style.border = currentStyle.border;
+                securityHigh.style.color = currentStyle.color;
+                securityHigh.style.fontWeight = 'bold';
+                securityHigh.setAttribute('data-level', 'high');
+            }
         }
     }
 
@@ -708,6 +907,7 @@ const TorBrowser = (() => {
                         dashboardModal.classList.add('active');
                         state.dashboardOpen = true;
                         updateDashboardDisplay();
+                        updatePreviousState(); // Set initial state snapshot
                     } catch (error) {
                         console.error('Error opening dashboard:', error);
                         showNotification('Failed to open dashboard', 'error');
@@ -753,7 +953,6 @@ const TorBrowser = (() => {
 
         // Tor toggle button
         if (torToggleBtn) {
-            console.log('Setting up Tor toggle button listener');
             torToggleBtn.addEventListener('click', async () => {
                 console.log('Tor toggle clicked, torRunning:', state.torRunning);
                 if (state.torRunning) {
@@ -769,15 +968,15 @@ const TorBrowser = (() => {
             newIdentityBtn.addEventListener('click', requestNewIdentity);
         }
 
-        // Security level buttons
+        // Security level buttons with debounce
         if (securityLow) {
-            securityLow.addEventListener('click', () => setSecurityLevel('low'));
+            securityLow.addEventListener('click', debounce(() => setSecurityLevel('low'), 300));
         }
         if (securityMedium) {
-            securityMedium.addEventListener('click', () => setSecurityLevel('medium'));
+            securityMedium.addEventListener('click', debounce(() => setSecurityLevel('medium'), 300));
         }
         if (securityHigh) {
-            securityHigh.addEventListener('click', () => setSecurityLevel('high'));
+            securityHigh.addEventListener('click', debounce(() => setSecurityLevel('high'), 300));
         }
 
         // Clear cache button
@@ -859,6 +1058,7 @@ const TorBrowser = (() => {
 
             const result = await state.electronAPI.getSecurityLevel();
             state.currentSecurityLevel = result.level;
+            console.log('Initial security level:', state.currentSecurityLevel);
         } catch (error) {
             console.error('Error checking security level:', error);
         }
@@ -968,7 +1168,11 @@ const TorBrowser = (() => {
                     try {
                         const circuit = await state.electronAPI.getCircuitInfo();
                         updateCircuitDisplay(circuit);
-                        updateDashboardDisplay();
+                        // Only update dashboard if it's open
+                        if (state.dashboardOpen) {
+                            updateDashboardDisplay();
+                            updatePreviousState();
+                        }
                         showNotification('Tor connected successfully!', 'success');
                         startCircuitRefresh();
                     } catch (error) {
@@ -983,7 +1187,11 @@ const TorBrowser = (() => {
                         elements.status.classList.remove('connected');
                     }
                     state.currentCircuit = null;
-                    updateDashboardDisplay();
+                    // Only update dashboard if it's open
+                    if (state.dashboardOpen) {
+                        updateDashboardDisplay();
+                        updatePreviousState();
+                    }
                     showNotification('Tor disconnected', 'warning');
                     stopCircuitRefresh();
                     break;
@@ -992,7 +1200,11 @@ const TorBrowser = (() => {
                     try {
                         const newCircuit = await state.electronAPI.getCircuitInfo();
                         updateCircuitDisplay(newCircuit);
-                        updateDashboardDisplay();
+                        // Only update dashboard if it's open
+                        if (state.dashboardOpen) {
+                            updateDashboardDisplay();
+                            updatePreviousState();
+                        }
                         showNotification('New Tor identity created!', 'success');
                     } catch (error) {
                         console.error('Error getting new identity circuit:', error);
@@ -1026,7 +1238,11 @@ const TorBrowser = (() => {
         // Circuit changed
         state.electronAPI.onCircuitChanged((circuitData) => {
             updateCircuitDisplay({ success: true, circuit: circuitData });
-            updateDashboardDisplay();
+            // Only update dashboard if it's open
+            if (state.dashboardOpen) {
+                updateDashboardDisplay();
+                updatePreviousState();
+            }
         });
 
         // Page title changed
@@ -1036,9 +1252,39 @@ const TorBrowser = (() => {
 
         // Security level changed
         state.electronAPI.onSecurityLevelChanged((level) => {
-            console.log('Security level changed:', level);
+            // Skip if we're in the middle of changing the level ourselves
+            if (state.isChangingSecurityLevel) {
+                console.log(`🔒 Skipping event handler (change in progress): ${level}`);
+                return;
+            }
+
+            console.log('🎯 Security level changed event received:', level);
+
+            // Update state
             state.currentSecurityLevel = level;
-            updateDashboardDisplay();
+
+            // Only update UI if dashboard is open
+            if (state.dashboardOpen) {
+                updateSecurityButtons();
+
+                // Update description
+                const descElement = document.getElementById('securityDescription');
+                if (descElement) {
+                    descElement.textContent = securityDescriptions[level] || securityDescriptions.medium;
+                    descElement.style.color = level === 'high' ? '#f87171' :
+                        level === 'low' ? '#4ade80' :
+                            '#60a5fa';
+                    descElement.setAttribute('data-level', level);
+                }
+            }
+
+            // Show success notification
+            showNotification(`Security level changed to ${level.toUpperCase()}!`, 'success');
+
+            console.log(`✅ UI updated to security level: ${level}`);
+
+            // Update state snapshot
+            updatePreviousState();
         });
 
         console.log('✅ Electron event handlers setup complete');
@@ -1151,6 +1397,9 @@ const TorBrowser = (() => {
             await checkInitialTorStatus();
             await checkInitialSecurityLevel();
 
+            // Set initial state snapshot
+            updatePreviousState();
+
             // Setup all event listeners
             setupUrlBarListeners();
             setupNavigationListeners();
@@ -1158,9 +1407,6 @@ const TorBrowser = (() => {
             setupDashboardListeners();
             setupElectronEventHandlers();
             setupKeyboardShortcuts();
-
-            // Initial dashboard update
-            updateDashboardDisplay();
 
             console.log('✅ Tor Browser initialized successfully');
         } catch (error) {

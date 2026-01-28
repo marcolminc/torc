@@ -18,6 +18,7 @@
             overflow: hidden;
         }
 
+        /* Header Styles */
         .header {
             background: #16213e;
             padding: 10px 15px;
@@ -52,8 +53,8 @@
             padding: 5px 12px;
             border-radius: 15px;
             font-size: 12px;
-            background: rgba(239, 68, 68, 0.1); /* Subtle red background */
-            color: #ef4444; /* Red text */
+            background: rgba(239, 68, 68, 0.1);
+            color: #ef4444;
             border: 1px solid #ef4444;
             display: flex;
             align-items: center;
@@ -65,20 +66,20 @@
             content: "";
             width: 8px;
             height: 8px;
-            background: #ef4444; /* Red dot */
+            background: #ef4444;
             border-radius: 50%;
             display: inline-block;
             box-shadow: 0 0 5px #ef4444;
         }
 
         .status.connected {
-            background: rgba(16, 185, 129, 0.1); /* Subtle green background */
-            color: #10b981; /* Green text */
+            background: rgba(16, 185, 129, 0.1);
+            color: #10b981;
             border: 1px solid #10b981;
         }
 
         .status.connected::before {
-            background: #10b981; /* Bright green dot */
+            background: #10b981;
             box-shadow: 0 0 8px #10b981;
             animation: pulse-green 2s infinite;
         }
@@ -87,111 +88,6 @@
             0% { opacity: 1; }
             50% { opacity: 0.5; }
             100% { opacity: 1; }
-        }
-
-        .tor-controls {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            margin-left: 20px;
-            -webkit-app-region: no-drag;
-        }
-
-        .tor-btn {
-            background: #059669;
-            border: none;
-            color: white;
-            padding: 6px 12px;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 13px;
-            transition: all 0.2s;
-        }
-
-        .tor-btn:hover {
-            background: #047857;
-        }
-
-        .tor-btn.tor-active {
-            background: #dc2626;
-        }
-
-        .tor-btn.tor-active:hover {
-            background: #b91c1c;
-        }
-
-        .tor-btn:disabled {
-            background: #4b5563;
-            cursor: not-allowed;
-            opacity: 0.7;
-        }
-
-        .circuit-display {
-            padding: 6px 10px;
-            background: rgba(124, 58, 237, 0.1);
-            border-radius: 4px;
-            font-size: 12px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            max-width: 250px;
-            border: 1px solid rgba(124, 58, 237, 0.3);
-            cursor: pointer;
-            transition: background 0.2s;
-        }
-
-        .circuit-display:hover {
-            background: rgba(124, 58, 237, 0.2);
-        }
-
-        .security-panel {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            margin-left: auto;
-            padding-left: 10px;
-            border-left: 1px solid rgba(124, 58, 237, 0.3);
-            -webkit-app-region: no-drag;
-        }
-
-        .security-label {
-            font-size: 12px;
-            color: #a5b4fc;
-        }
-
-        .security-btn {
-            background: #374151;
-            border: none;
-            color: #d1d5db;
-            padding: 4px 8px;
-            border-radius: 3px;
-            cursor: pointer;
-            font-size: 11px;
-            transition: all 0.2s;
-        }
-
-        .security-btn:hover {
-            background: #4b5563;
-        }
-
-        .security-btn.active {
-            background: #7c3aed;
-            color: white;
-        }
-
-        .clear-btn {
-            background: #f59e0b;
-            border: none;
-            color: white;
-            padding: 4px 8px;
-            border-radius: 3px;
-            cursor: pointer;
-            font-size: 11px;
-            transition: all 0.2s;
-        }
-
-        .clear-btn:hover {
-            background: #d97706;
         }
 
         .window-controls {
@@ -223,6 +119,7 @@
             background: #e81123;
         }
 
+        /* Navigation Bar */
         .nav-bar {
             background: #0f3460;
             padding: 10px 15px;
@@ -265,6 +162,7 @@
         .url-bar:focus {
             outline: none;
             border-color: #a78bfa;
+            box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.2);
         }
 
         .action-btn {
@@ -280,9 +178,10 @@
 
         .action-btn:hover {
             background: #6d28d9;
+            transform: translateY(-1px);
         }
 
-        /* Dashboard Modal Styles */
+        /* Dashboard Modal */
         .dashboard-modal {
             display: none;
             position: fixed;
@@ -296,7 +195,7 @@
             z-index: 9999;
             align-items: center;
             justify-content: center;
-            pointer-events: auto; /* Ensure it's clickable */
+            pointer-events: auto;
         }
 
         .dashboard-modal.active {
@@ -451,9 +350,57 @@
             background: #4b5563;
         }
 
-        .security-level-btn.active {
-            background: #7c3aed;
-            color: white;
+        /* Updated active button styles for better visual feedback */
+        .security-level-btn.active[data-level="low"] {
+            background: #dcfce7;
+            border: 2px solid #10b981;
+            color: #065f46;
+            font-weight: bold;
+        }
+
+        .security-level-btn.active[data-level="medium"] {
+            background: #fef3c7;
+            border: 2px solid #f59e0b;
+            color: #92400e;
+            font-weight: bold;
+        }
+
+        .security-level-btn.active[data-level="high"] {
+            background: #fee2e2;
+            border: 2px solid #ef4444;
+            color: #991b1b;
+            font-weight: bold;
+        }
+
+        .security-level-btn small {
+            display: block;
+            font-size: 10px;
+            opacity: 0.8;
+            margin-top: 2px;
+            font-weight: normal;
+        }
+
+        #securityDescription {
+            margin-top: 10px;
+            padding: 8px;
+            background: rgba(124, 58, 237, 0.1);
+            border-radius: 4px;
+            font-size: 11px;
+            color: #a78bfa;
+            border: 1px solid rgba(124, 58, 237, 0.2);
+            transition: color 0.3s;
+        }
+
+        #securityDescription[data-level="low"] {
+            color: #10b981;
+        }
+
+        #securityDescription[data-level="medium"] {
+            color: #f59e0b;
+        }
+
+        #securityDescription[data-level="high"] {
+            color: #ef4444;
         }
 
         /* Privacy Tools */
@@ -487,7 +434,7 @@
             font-size: 16px;
         }
 
-        /* Circuit Info Dashboard */
+        /* Circuit Info */
         .circuit-info-dashboard {
             background: #16213e;
             border-radius: 6px;
@@ -552,21 +499,17 @@
             color: #7c3aed;
             padding: 0 10px;
         }
-        #securityDescription {
-            margin-top: 10px;
-            padding: 8px;
-            background: rgba(124, 58, 237, 0.1);
-            border-radius: 4px;
-            font-size: 11px;
-            color: #a78bfa;
-            border: 1px solid rgba(124, 58, 237, 0.2);
+
+        /* Loading animation for buttons */
+        .loading {
+            display: inline-block;
+            animation: pulse 1.5s infinite;
         }
-        .security-level-btn small {
-            display: block;
-            font-size: 10px;
-            opacity: 0.8;
-            margin-top: 2px;
-            font-weight: normal;
+
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
         }
     </style>
 </head>
@@ -591,7 +534,7 @@
     <button class="nav-btn" id="backBtn" disabled>←</button>
     <button class="nav-btn" id="forwardBtn" disabled>→</button>
     <button class="nav-btn" id="reloadBtn">⟳</button>
-    <label for="urlBar"></label><input type="text" class="url-bar" id="urlBar" placeholder="Search or enter address (e.g., duckduckgo.com, onions.onion)">
+    <input type="text" class="url-bar" id="urlBar" placeholder="Search or enter address (e.g., duckduckgo.com, onions.onion)">
     <button class="action-btn" id="dashboardBtn">📊 Dashboard</button>
 </div>
 
@@ -623,20 +566,20 @@
             <div class="dashboard-section">
                 <h3 class="section-title">Security & Privacy Level</h3>
                 <div class="security-grid">
-                    <button class="security-level-btn" id="dashboardSecurityLow">
+                    <button class="security-level-btn" id="dashboardSecurityLow" data-level="low">
                         <div>Low</div>
                         <small>Max Compatibility</small>
                     </button>
-                    <button class="security-level-btn active" id="dashboardSecurityMedium">
+                    <button class="security-level-btn active" id="dashboardSecurityMedium" data-level="medium">
                         <div>Medium</div>
                         <small>Balanced</small>
                     </button>
-                    <button class="security-level-btn" id="dashboardSecurityHigh">
+                    <button class="security-level-btn" id="dashboardSecurityHigh" data-level="high">
                         <div>High</div>
                         <small>Max Privacy</small>
                     </button>
                 </div>
-                <div id="securityDescription">
+                <div id="securityDescription" data-level="medium">
                     Medium: Canvas/WebGL protection, screen spoofing, navigator masking
                 </div>
             </div>

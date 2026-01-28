@@ -1,5 +1,8 @@
+const { applySecurityPolicy } = require('./security-policy');
+
 const { app, BrowserWindow, BrowserView, ipcMain, session } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const TorManager = require('./tor-manager');
 const CircuitManager = require('./circuit-manager');
 
@@ -194,54 +197,91 @@ async function configureTorProxy(sessionInstance = browserView?.webContents?.ses
 // ==================== SECURITY LEVEL MANAGEMENT ====================
 
 async function applySecurityLevel(level, session) {
-    if (!browserView || !session) return;
+    console.log(`🔒 [Main] Applying security level: ${level} to session:`, session ? 'valid' : 'invalid');
 
-    // Inject security level variable
-    await browserView.webContents.executeJavaScript(`
-        window.TORC_SECURITY_LEVEL = '${level}';
-        console.log('[Tor Browser] Security level: ${level.toUpperCase()}');
-    `);
+    try {
+        // Basic validation
+        if (!session) {
+            throw new Error('No session provided');
+        }
 
-    // Configure WebGL based on security level
-    const webPreferences = browserView.webContents.getWebPreferences();
-    webPreferences.webgl = (level === 'low');
+        // Validate level
+        const validLevels = ['low', 'medium', 'high'];
+        if (!validLevels.includes(level)) {
+            throw new Error(`Invalid security level: ${level}`);
+        }
 
-    switch (level) {
-        case 'low':
-            await session.setPermissionRequestHandler((webContents, permission, callback) => {
-                const allowed = ['media', 'geolocation', 'notifications', 'midiSysex'];
-                callback(allowed.includes(permission));
-            });
-            session.setPreloads([]);
-            break;
+        // Configure session permissions based on level
+        console.log(`[MAIN] Configuring session permissions for level: ${level}`);
 
-        case 'medium':
-            await session.setPermissionRequestHandler(null);
-            session.setPreloads([path.join(__dirname, 'fingerprint-protection.js')]);
-            break;
+        switch (level) {
+            case 'low':
+                console.log('🟢 Low security: Allowing most permissions');
+                session.setPermissionRequestHandler((webContents, permission, callback) => {
+                    const allowed = ['media', 'geolocation', 'notifications'];
+                    console.log(`[Low Security] Permission request: ${permission}`);
+                    callback(allowed.includes(permission));
+                });
+                break;
 
-        case 'high':
-            await session.setPermissionRequestHandler(() => false);
-            session.setPreloads([path.join(__dirname, 'fingerprint-protection.js')]);
+            case 'medium':
+                console.log('🟡 Medium security: Default permissions');
+                session.setPermissionRequestHandler(null);
+                break;
 
-            session.webRequest.onBeforeRequest((details, callback) => {
-                const blockedDomains = [
-                    'fingerprintjs',
-                    'clientjs',
-                    'evercookie',
-                    'amiunique'
-                ];
+            case 'high':
+                console.log('🔴 High security: Blocking all permissions');
+                session.setPermissionRequestHandler(() => {
+                    console.log(`[High Security] Blocked permission request`);
+                    return false;
+                });
 
-                for (const domain of blockedDomains) {
-                    if (details.url.toLowerCase().includes(domain)) {
-                        console.log(`Blocked fingerprinting script: ${details.url}`);
-                        callback({ cancel: true });
-                        return;
+                // Block fingerprinting scripts
+                session.webRequest.onBeforeRequest((details, callback) => {
+                    const url = details.url.toLowerCase();
+                    const blockedPatterns = ['fingerprint', 'tracking', 'analytics'];
+
+                    for (const pattern of blockedPatterns) {
+                        if (url.includes(pattern)) {
+                            console.log(`[High Security] Blocked: ${details.url}`);
+                            callback({ cancel: true });
+                            return;
+                        }
                     }
-                }
-                callback({ cancel: false });
-            });
-            break;
+                    callback({ cancel: false });
+                });
+                break;
+        }
+
+        // Update fingerprint protection in BrowserView if it exists
+        if (browserView && !browserView.webContents.isDestroyed()) {
+            try {
+                await browserView.webContents.executeJavaScript(`
+                    try {
+                        if (window.torcUpdateSecurityLevel) {
+                            window.torcUpdateSecurityLevel('${level}');
+                            console.log('[Tor Browser] Security level updated to: ${level.toUpperCase()}');
+                            true;
+                        } else {
+                            console.warn('[Tor Browser] torcUpdateSecurityLevel not found');
+                            true;
+                        }
+                    } catch (error) {
+                        console.error('[Tor Browser] Failed to update security level:', error);
+                        false;
+                    }
+                `, true);
+            } catch (jsError) {
+                console.warn('[MAIN] Failed to execute JavaScript in BrowserView:', jsError.message);
+                // Don't fail the entire operation if JS execution fails
+            }
+        }
+
+        console.log(`✅ Security level ${level} applied successfully`);
+        return true;
+    } catch (error) {
+        console.error('❌ Error applying security level:', error);
+        throw error;
     }
 }
 
@@ -639,41 +679,114 @@ ipcMain.handle('clear-cookies', async () => {
     }
 });
 
+// Update the IPC handler to be more robust:
 ipcMain.handle('set-security-level', async (event, level) => {
+    console.log(`🎯 [MAIN] set-security-level called: ${level}`);
+
+    // Immediate validation
+    if (!['low', 'medium', 'high'].includes(level)) {
+        return {
+            success: false,
+            error: `Invalid security level: ${level}`
+        };
+    }
+
+    // Update the state immediately
+    currentSecurityLevel = level;
+    console.log(`[MAIN] Current security level updated to: ${level}`);
+
     try {
-        const ses = browserView?.webContents?.session;
+        // Get session - simplified
+        const ses = browserView?.webContents?.session || session.defaultSession;
+
         if (!ses) {
-            return { success: false, error: 'Browser session not available' };
+            console.warn('[MAIN] No session available, but level was stored');
+            // Still return success since we stored the level
+        } else {
+            // Apply basic session settings - minimal changes
+            console.log(`[MAIN] Applying ${level} security to session`);
+
+            switch (level) {
+                case 'low':
+                    ses.setPermissionRequestHandler((webContents, permission, callback) => {
+                        const allowed = ['media'];
+                        callback(allowed.includes(permission));
+                    });
+                    break;
+                case 'medium':
+                    ses.setPermissionRequestHandler(null); // Default behavior
+                    break;
+                case 'high':
+                    ses.setPermissionRequestHandler(() => false); // Block all
+                    break;
+            }
+
+            // Update BrowserView if possible (non-blocking)
+            if (browserView && !browserView.webContents.isDestroyed()) {
+                // Don't await this - make it fire-and-forget
+                browserView.webContents.executeJavaScript(`
+                    if (window.torcUpdateSecurityLevel) {
+                        window.torcUpdateSecurityLevel('${level}');
+                    }
+                    window.TORC_SECURITY_LEVEL = '${level}';
+                    console.log('[BrowserView] Security level: ${level}');
+                `).catch(e => {
+                    // Ignore errors - it's okay if this fails
+                    console.log('[MAIN] BrowserView JS update optional:', e.message);
+                });
+            }
         }
 
-        currentSecurityLevel = level;
-        await applySecurityLevel(level, ses);
-
-        if (mainWindow) {
-            mainWindow.webContents.send('security-level-changed', level);
+        // Send event to renderer (non-blocking)
+        if (mainWindow && !mainWindow.isDestroyed()) {
+            try {
+                mainWindow.webContents.send('security-level-changed', level);
+                console.log(`[MAIN] Event sent: security-level-changed -> ${level}`);
+            } catch (e) {
+                console.log('[MAIN] Could not send event (window might be closing)');
+            }
         }
 
-        // Reload page to apply changes
-        const currentUrl = browserView.webContents.getURL();
-        if (currentUrl && currentUrl !== 'about:blank') {
-            setTimeout(() => {
-                browserView.webContents.reload();
-            }, 500);
-        }
+        console.log(`✅ [MAIN] Security level ${level} processed successfully`);
 
         return {
             success: true,
             message: `Security level set to ${level}`,
-            level: level
+            level: level,
+            timestamp: Date.now()
         };
+
     } catch (error) {
-        console.error('Error setting security level:', error);
-        return { success: false, error: error.message };
+        console.error(`❌ [MAIN] Error in set-security-level:`, error);
+
+        // Even if there's an error, we still stored the level
+        return {
+            success: false,
+            error: error.message,
+            level: level, // Still return the level we tried to set
+            timestamp: Date.now()
+        };
     }
 });
 
+// Add this function to test IPC from renderer
+function testIPCDirectly() {
+    console.log('\n🔧 DIRECT IPC TEST - Calling from renderer console:');
+    console.log('window.electronAPI.testPing().then(console.log).catch(console.error)');
+    console.log('window.electronAPI.testSecurity("low").then(console.log).catch(console.error)');
+    console.log('window.electronAPI.setSecurityLevel("low").then(console.log).catch(console.error)\n');
+}
+
+// Call it when ready
+setTimeout(testIPCDirectly, 2000);
+
+// Also update get-security-level handler:
 ipcMain.handle('get-security-level', () => {
-    return { level: currentSecurityLevel };
+    console.log(`[IPC get-security-level] Returning: ${currentSecurityLevel}`);
+    return {
+        level: currentSecurityLevel,
+        timestamp: Date.now()
+    };
 });
 
 // Additional Handlers
@@ -721,6 +834,31 @@ ipcMain.handle('toggle-view-visibility', (event, isVisible) => {
 // ==================== APP LIFECYCLE ====================
 
 app.whenReady().then(async () => {
+    console.log('🚀 Application starting...');
+
+    // Simple IPC registration logging
+    console.log('📡 IPC handlers registered (counts will show when called)');
+
+    // Track IPC calls
+    const originalHandle = ipcMain.handle;
+    ipcMain.handle = function(channel, listener) {
+        console.log(`📡 Registering IPC handler: ${channel}`);
+        return originalHandle.call(this, channel, async (event, ...args) => {
+            console.log(`📡 IPC call: ${channel}`, args);
+            try {
+                const result = await listener(event, ...args);
+                console.log(`📡 IPC success: ${channel}`);
+                return result;
+            } catch (error) {
+                console.error(`📡 IPC error in ${channel}:`, error);
+                throw error;
+            }
+        });
+    };
+
+    // Apply security policies
+    applySecurityPolicy();
+
     createSplashWindow();
     createWindow();
 
@@ -733,7 +871,7 @@ app.whenReady().then(async () => {
     });
 
     // Initialize Tor in background
-    (async () => {
+    await (async () => {
         try {
             console.log('🧅 Initializing Tor...');
             await torManager.start();

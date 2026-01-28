@@ -48,7 +48,7 @@
         }
     };
 
-    const config = securityConfigs[window.TORC_SECURITY_LEVEL] || securityConfigs.medium;
+    let config = securityConfigs[window.TORC_SECURITY_LEVEL] || securityConfigs.medium;
 
     // ==================== UTILITY FUNCTIONS ====================
 
@@ -72,7 +72,9 @@
 
     // ==================== CANVAS FINGERPRINTING PROTECTION ====================
 
-    if (config.protectCanvas) {
+    function applyCanvasProtection() {
+        if (!config.protectCanvas) return;
+
         try {
             const originalGetContext = HTMLCanvasElement.prototype.getContext;
 
@@ -131,7 +133,9 @@
 
     // ==================== WEBGL PROTECTION ====================
 
-    if (config.protectWebGL) {
+    function applyWebGLProtection() {
+        if (!config.protectWebGL) return;
+
         try {
             if (window.WebGLRenderingContext) {
                 const originalGetContext = HTMLCanvasElement.prototype.getContext;
@@ -156,7 +160,9 @@
 
     // ==================== AUDIO FINGERPRINTING PROTECTION ====================
 
-    if (config.protectAudio) {
+    function applyAudioProtection() {
+        if (!config.protectAudio) return;
+
         try {
             const AudioContext = window.AudioContext || window.webkitAudioContext;
             if (AudioContext) {
@@ -198,7 +204,9 @@
 
     // ==================== SCREEN RESOLUTION SPOOFING ====================
 
-    if (config.spoofScreen) {
+    function applyScreenSpoofing() {
+        if (!config.spoofScreen) return;
+
         try {
             const resolution = getRandomSpoofedResolution();
 
@@ -206,8 +214,8 @@
             Object.defineProperties(screen, {
                 width: { get: () => resolution.width },
                 height: { get: () => resolution.height },
-                availWidth: { get: () => resolution.width - 40 }, // Account for window borders
-                availHeight: { get: () => resolution.height - 80 }, // Account for taskbar/browser UI
+                availWidth: { get: () => resolution.width - 40 },
+                availHeight: { get: () => resolution.height - 80 },
                 colorDepth: { get: () => 24 },
                 pixelDepth: { get: () => 24 },
                 availLeft: { get: () => 0 },
@@ -216,8 +224,8 @@
 
             // Override window dimensions
             Object.defineProperties(window, {
-                innerWidth: { get: () => resolution.width - 20 }, // Account for scrollbars
-                innerHeight: { get: () => resolution.height - 120 }, // Account for browser UI
+                innerWidth: { get: () => resolution.width - 20 },
+                innerHeight: { get: () => resolution.height - 120 },
                 outerWidth: { get: () => resolution.width },
                 outerHeight: { get: () => resolution.height },
                 devicePixelRatio: { get: () => resolution.dpr }
@@ -228,13 +236,10 @@
             window.matchMedia = function(query) {
                 const result = originalMatchMedia.call(this, query);
 
-                // Don't modify the result object directly, instead override the matches getter
                 const originalMatches = result.matches;
                 Object.defineProperty(result, 'matches', {
                     get: () => {
-                        // Return spoofed matches based on our resolution
                         if (query.includes('min-width') || query.includes('max-width')) {
-                            // Simple spoofing logic
                             const widthMatch = query.match(/(min-width|max-width):\s*(\d+)px/);
                             if (widthMatch) {
                                 const [_, type, value] = widthMatch;
@@ -257,9 +262,10 @@
 
     // ==================== NAVIGATOR API SPOOFING ====================
 
-    if (config.spoofNavigator) {
+    function applyNavigatorSpoofing() {
+        if (!config.spoofNavigator) return;
+
         try {
-            // Common spoofed values (mimicking Firefox on Windows)
             const spoofedValues = {
                 userAgent: 'Mozilla/5.0 (Windows NT 10.0; rv:91.0) Gecko/20100101 Firefox/91.0',
                 platform: 'Win32',
@@ -300,7 +306,7 @@
                     charging: true,
                     chargingTime: 0,
                     dischargingTime: Infinity,
-                    level: 0.85 + (Math.random() * 0.15) // 85-100%
+                    level: 0.85 + (Math.random() * 0.15)
                 });
             }
 
@@ -322,15 +328,17 @@
 
     // ==================== TIMEZONE & LOCALE SPOOFING ====================
 
-    if (config.spoofTimezone) {
+    function applyTimezoneSpoofing() {
+        if (!config.spoofTimezone) return;
+
         try {
             // Always return UTC
             const originalGetTimezoneOffset = Date.prototype.getTimezoneOffset;
             Date.prototype.getTimezoneOffset = function() {
-                return 0; // UTC
+                return 0;
             };
 
-            // Spoof toLocaleString methods to use consistent locale
+            // Spoof toLocaleString methods
             const localeMethods = ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'];
             localeMethods.forEach(methodName => {
                 const originalMethod = Date.prototype[methodName];
@@ -356,9 +364,10 @@
 
     // ==================== FONT FINGERPRINTING PROTECTION ====================
 
-    if (config.spoofFonts) {
+    function applyFontSpoofing() {
+        if (!config.spoofFonts) return;
+
         try {
-            // Spoof font availability checks
             if (document.fonts && document.fonts.check) {
                 const originalCheck = document.fonts.check;
                 document.fonts.check = function(font, text) {
@@ -385,13 +394,14 @@
 
     // ==================== WEBRTC IP LEAK PROTECTION ====================
 
-    if (config.blockWebRTC) {
+    function applyWebRTCProtection() {
+        if (!config.blockWebRTC) return;
+
         try {
             if (window.RTCPeerConnection) {
                 const OriginalRTCPeerConnection = window.RTCPeerConnection;
 
                 window.RTCPeerConnection = function(configuration) {
-                    // Filter out STUN/TURN servers that might leak IP
                     const filteredConfiguration = {
                         ...configuration,
                         iceServers: []
@@ -402,7 +412,6 @@
 
                 window.RTCPeerConnection.prototype = OriginalRTCPeerConnection.prototype;
 
-                // Also block legacy WebRTC
                 if (window.webkitRTCPeerConnection) {
                     delete window.webkitRTCPeerConnection;
                 }
@@ -414,7 +423,9 @@
 
     // ==================== STRICT MODE PROTECTIONS ====================
 
-    if (config.strictMode) {
+    function applyStrictModeProtections() {
+        if (!config.strictMode) return;
+
         try {
             console.log('[Tor Browser] Strict privacy mode enabled');
 
@@ -435,7 +446,7 @@
                 }, true);
             }
 
-            // Block additional APIs in strict mode
+            // Block additional APIs
             const blockedAPIs = [
                 'BatteryManager',
                 'Gamepad',
@@ -470,15 +481,76 @@
                     configurable: true
                 });
             }
-
         } catch (error) {
             console.warn('[Tor Browser] Failed to apply strict mode protections:', error);
         }
     }
 
+    // ==================== MAIN APPLICATION FUNCTION ====================
+
+    function applyAllProtections() {
+        console.log(`[Tor Browser] Applying protections for level: ${window.TORC_SECURITY_LEVEL.toUpperCase()}`);
+
+        applyCanvasProtection();
+        applyWebGLProtection();
+        applyAudioProtection();
+        applyScreenSpoofing();
+        applyNavigatorSpoofing();
+        applyTimezoneSpoofing();
+        applyFontSpoofing();
+        applyWebRTCProtection();
+        applyStrictModeProtections();
+
+        console.log(`[Tor Browser] All protections applied for level: ${window.TORC_SECURITY_LEVEL.toUpperCase()}`);
+    }
+
+    // ==================== SECURITY LEVEL CHANGE HANDLER ====================
+
+    function updateSecurityLevel(newLevel) {
+        console.log(`[Tor Browser] Security level update received: ${newLevel}`);
+
+        if (!securityConfigs[newLevel]) {
+            console.warn(`[Tor Browser] Invalid security level: ${newLevel}`);
+            return;
+        }
+
+        window.TORC_SECURITY_LEVEL = newLevel;
+        config = securityConfigs[newLevel];
+
+        console.log(`[Tor Browser] Security level updated to: ${newLevel.toUpperCase()}`);
+
+        // Re-apply protections with new config
+        applyAllProtections();
+
+        // Notify any listeners
+        if (window.dispatchEvent) {
+            window.dispatchEvent(new CustomEvent('torc-security-changed', {
+                detail: { level: newLevel, config: config }
+            }));
+        }
+    }
+
+    // ==================== IPC LISTENER SETUP ====================
+
+    function setupIPCListener() {
+        try {
+            // Check if we're in Electron context
+            if (typeof require !== 'undefined') {
+                const { ipcRenderer } = require('electron');
+
+                ipcRenderer.on('update-security-level', (event, newLevel) => {
+                    updateSecurityLevel(newLevel);
+                });
+
+                console.log('[Tor Browser] IPC listener setup complete');
+            }
+        } catch (error) {
+            console.warn('[Tor Browser] Could not set up IPC listener:', error.message);
+        }
+    }
+
     // ==================== PUBLIC API ====================
 
-    // Expose security level info for debugging
     window.torcGetSecurityLevel = function() {
         return window.TORC_SECURITY_LEVEL;
     };
@@ -487,9 +559,18 @@
         return { ...config };
     };
 
-    // ==================== INITIALIZATION LOG ====================
+    window.torcUpdateSecurityLevel = function(newLevel) {
+        updateSecurityLevel(newLevel);
+    };
 
-    console.log('[Tor Browser] Fingerprinting protection initialized for level:',
-        window.TORC_SECURITY_LEVEL.toUpperCase());
+    // ==================== INITIALIZATION ====================
+
+    // Apply protections immediately
+    applyAllProtections();
+
+    // Setup IPC listener for updates
+    setupIPCListener();
+
+    console.log(`[Tor Browser] Fingerprinting protection initialized for level: ${window.TORC_SECURITY_LEVEL.toUpperCase()}`);
 
 })();

@@ -8,9 +8,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     goForward: () => ipcRenderer.invoke('go-forward'),
     reload: () => ipcRenderer.invoke('reload'),
     getUrl: () => ipcRenderer.invoke('get-url'),
+
+    // URL change event
     onUrlChanged: (callback) => ipcRenderer.on('url-changed', (event, url) => callback(url)),
 
-    // browsing history
+    // History management
     getHistoryState: () => ipcRenderer.invoke('get-history-state'),
     onHistoryUpdated: (callback) => ipcRenderer.on('history-updated', (event, state) => callback(state)),
 
@@ -22,6 +24,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getTorVersion: () => ipcRenderer.invoke('get-tor-version'),
     getBootstrapProgress: () => ipcRenderer.invoke('get-bootstrap-progress'),
     testTorConnection: () => ipcRenderer.invoke('test-tor-connection'),
+    getProxyInfo: () => ipcRenderer.invoke('get-proxy-info'),
 
     // Circuit management
     getCircuitInfo: () => ipcRenderer.invoke('get-circuit-info'),
@@ -29,23 +32,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
     newCircuit: () => ipcRenderer.invoke('new-circuit'),
     setCircuitSettings: (settings) => ipcRenderer.invoke('set-circuit-settings', settings),
 
-    // Security settings
+    // Security and privacy
     setSecurityLevel: (level) => ipcRenderer.invoke('set-security-level', level),
     getSecurityLevel: () => ipcRenderer.invoke('get-security-level'),
     clearCache: () => ipcRenderer.invoke('clear-cache'),
     clearCookies: () => ipcRenderer.invoke('clear-cookies'),
 
-    // Tor proxy info
-    getProxyInfo: () => ipcRenderer.invoke('get-proxy-info'),
-
-    // Events listeners
+    // Event listeners
     onTorStatusChanged: (callback) => ipcRenderer.on('tor-status-changed', (event, status) => callback(status)),
     onBootstrapProgress: (callback) => ipcRenderer.on('bootstrap-progress', (event, progress) => callback(progress)),
     onCircuitChanged: (callback) => ipcRenderer.on('circuit-changed', (event, circuitInfo) => callback(circuitInfo)),
     onPageTitleChanged: (callback) => ipcRenderer.on('page-title-changed', (event, title) => callback(title)),
-    onTorReady: (callback) => ipcRenderer.on('tor-ready', (event) => callback()),
-    // ADD THIS LINE for security level changes:
     onSecurityLevelChanged: (callback) => ipcRenderer.on('security-level-changed', (event, level) => callback(level)),
+    onTorReady: (callback) => ipcRenderer.on('tor-ready', (event) => callback()),
 
     // Browser view visibility
     toggleViewVisibility: (isVisible) => ipcRenderer.invoke('toggle-view-visibility', isVisible),
@@ -56,3 +55,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     windowClose: () => ipcRenderer.invoke('window-close'),
     isMaximized: () => ipcRenderer.invoke('is-maximized')
 });
+
+// Optional: Add debug logging for development
+if (process.env.NODE_ENV === 'development') {
+    console.log('[Preload] Electron API exposed to renderer');
+}
