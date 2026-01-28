@@ -545,9 +545,10 @@ const TorBrowser = (() => {
                 console.error('❌ IPC test failed:', testError);
             }
 
-            // Create timeout promise with shorter timeout for debugging
+            // Create a proper timeout that we can clear
+            let timeoutId;
             const timeoutPromise = new Promise((_, reject) => {
-                setTimeout(() => {
+                timeoutId = setTimeout(() => {
                     console.error('❌ IPC timeout - main process not responding');
                     reject(new Error('IPC timeout after 3 seconds'));
                 }, 3000);
@@ -556,7 +557,12 @@ const TorBrowser = (() => {
             const ipcPromise = state.electronAPI.setSecurityLevel(level);
             console.log('🔒 IPC promise created, awaiting response...');
 
+            // Use Promise.race but make sure to clear timeout if IPC resolves first
             const result = await Promise.race([ipcPromise, timeoutPromise]);
+
+            // Clear the timeout since we got a response
+            clearTimeout(timeoutId);
+
             console.log(`🔒 IPC Result received:`, result);
 
             if (result && result.success) {
