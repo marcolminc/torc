@@ -783,8 +783,8 @@ const TorBrowser = (() => {
         }
 
         if (circuitStatus) {
-            circuitStatus.textContent = state.torRunning ?
-                (state.currentCircuit ? 'Active' : 'Building...') :
+            circuitStatus.innerHTML = state.torRunning ?
+                (state.currentCircuit ? 'Active' : 'Building<span class="loading-dots"></span>') :
                 'Inactive';
             circuitStatus.style.color = state.torRunning ?
                 (state.currentCircuit ? '#10b981' : '#f59e0b') :
