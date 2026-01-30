@@ -16,6 +16,7 @@
             background: #1a1a2e;
             color: #eee;
             overflow: hidden;
+            user-select: none;
         }
 
         /* Header Styles */
@@ -27,6 +28,7 @@
             align-items: center;
             justify-content: space-between;
             -webkit-app-region: drag;
+            height: 50px;
         }
 
         .logo {
@@ -126,6 +128,8 @@
             display: flex;
             gap: 8px;
             align-items: center;
+            min-width: 0;
+            height: 60px;
         }
 
         .nav-btn {
@@ -138,6 +142,10 @@
             font-size: 14px;
             transition: all 0.2s;
             min-width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
 
         .nav-btn:hover:not(:disabled) {
@@ -149,18 +157,29 @@
             cursor: not-allowed;
         }
 
+        .url-bar-container {
+            flex: 1;
+            position: relative;
+            min-width: 0;
+            height: 40px;
+        }
+
         .url-bar {
             flex: 1;
+            min-width: 0;
+            width: 100%;
             background: #16213e;
             border: 1px solid #7c3aed;
             color: #eee;
-            padding: 10px 15px;
+            padding: 10px 40px 10px 15px;
             border-radius: 5px;
             font-size: 14px;
+            height: 40px;
+            outline: none;
+            transition: border-color 0.2s;
         }
 
         .url-bar:focus {
-            outline: none;
             border-color: #a78bfa;
             box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.2);
         }
@@ -174,11 +193,200 @@
             cursor: pointer;
             font-weight: 500;
             transition: all 0.2s;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
 
         .action-btn:hover {
             background: #6d28d9;
             transform: translateY(-1px);
+        }
+
+        /* History Toggle Button */
+        .history-toggle-btn {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: transparent;
+            border: none;
+            color: #a78bfa;
+            font-size: 20px;
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 4px;
+            z-index: 1001;
+            transition: all 0.2s;
+            display: none;
+            width: 30px;
+            height: 30px;
+        }
+
+        .history-toggle-btn:hover {
+            background: rgba(124, 58, 237, 0.2);
+            color: #7c3aed;
+        }
+
+        .history-toggle-btn.active {
+            color: #7c3aed;
+            transform: translateY(-50%) rotate(180deg);
+        }
+
+        /* History Dropdown Styles */
+        .history-dropdown {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: #16213e;
+            border: 1px solid #7c3aed;
+            border-top: none;
+            border-radius: 0 0 5px 5px;
+            max-height: 300px;
+            overflow-y: auto;
+            display: none;
+            z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            animation: dropdownSlide 0.2s ease-out;
+        }
+
+        @keyframes dropdownSlide {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .history-dropdown.show {
+            display: block;
+        }
+
+        .history-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            background: #0f3460;
+            border-bottom: 1px solid #374151;
+            font-size: 11px;
+            color: #a78bfa;
+            font-weight: bold;
+            position: sticky;
+            top: 0;
+            z-index: 1;
+        }
+
+        .clear-history-btn {
+            background: none;
+            border: none;
+            color: #9ca3af;
+            cursor: pointer;
+            font-size: 12px;
+            padding: 4px 8px;
+            border-radius: 3px;
+            transition: all 0.2s;
+        }
+
+        .clear-history-btn:hover {
+            background: rgba(239, 68, 68, 0.2);
+            color: #ef4444;
+        }
+
+        .history-list {
+            padding: 4px 0;
+        }
+
+        .history-item {
+            display: flex;
+            align-items: center;
+            padding: 8px 12px;
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.2s;
+            border-bottom: 1px solid rgba(55, 65, 81, 0.3);
+        }
+
+        .history-item:last-child {
+            border-bottom: none;
+        }
+
+        .history-item:hover {
+            background: rgba(124, 58, 237, 0.1);
+        }
+
+        .history-item .history-delete-btn {
+            display: none;
+            background: transparent;
+            border: none;
+            color: #9ca3af;
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 3px;
+            margin-left: auto;
+            font-size: 12px;
+            transition: all 0.2s;
+        }
+
+        .history-item:hover .history-delete-btn {
+            display: block;
+        }
+
+        .history-item .history-delete-btn:hover {
+            background: rgba(239, 68, 68, 0.2);
+            color: #ef4444;
+        }
+
+        .history-icon {
+            margin-right: 8px;
+            font-size: 14px;
+            color: #9ca3af;
+            min-width: 20px;
+            text-align: center;
+        }
+
+        .history-content {
+            flex: 1;
+            overflow: hidden;
+            min-width: 0;
+        }
+
+        .history-title {
+            color: #eee;
+            font-size: 13px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-bottom: 2px;
+        }
+
+        .history-url {
+            color: #9ca3af;
+            font-size: 11px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .history-time {
+            color: #6b7280;
+            font-size: 10px;
+            margin-left: 8px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .history-empty {
+            padding: 20px 12px;
+            text-align: center;
+            color: #6b7280;
+            font-size: 12px;
+            font-style: italic;
         }
 
         /* Dashboard Modal */
@@ -196,6 +404,12 @@
             align-items: center;
             justify-content: center;
             pointer-events: auto;
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
         }
 
         .dashboard-modal.active {
@@ -215,6 +429,18 @@
             position: relative;
             backdrop-filter: blur(5px);
             z-index: 10000;
+            animation: slideUp 0.3s ease-out;
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
 
         .dashboard-header {
@@ -261,6 +487,11 @@
             border-radius: 8px;
             padding: 20px;
             border: 1px solid #374151;
+            transition: transform 0.2s;
+        }
+
+        .dashboard-section:hover {
+            transform: translateY(-2px);
         }
 
         .section-title {
@@ -286,6 +517,9 @@
             font-weight: 500;
             transition: all 0.2s;
             font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
 
         .dashboard-btn.primary {
@@ -344,6 +578,7 @@
             cursor: pointer;
             font-size: 12px;
             transition: all 0.2s;
+            text-align: center;
         }
 
         .security-level-btn:hover {
@@ -500,7 +735,7 @@
             padding: 0 10px;
         }
 
-        /* Add to existing styles in index.html */
+        /* Loading animations */
         .loading-dots::after {
             content: '';
             animation: dots 1.5s steps(4, end) infinite;
@@ -513,7 +748,6 @@
             80%, 100% { content: '...'; }
         }
 
-        /* Loading animation for buttons */
         .loading {
             display: inline-block;
             animation: pulse 1.5s infinite;
@@ -523,6 +757,38 @@
             0% { opacity: 1; }
             50% { opacity: 0.5; }
             100% { opacity: 1; }
+        }
+
+        /* Scrollbar Styling */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(26, 26, 46, 0.3);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(124, 58, 237, 0.5);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(124, 58, 237, 0.7);
+        }
+
+        /* Selection Styling */
+        ::selection {
+            background: rgba(124, 58, 237, 0.3);
+            color: white;
+        }
+
+        /* Focus outlines for accessibility */
+        *:focus {
+            outline: 2px solid rgba(124, 58, 237, 0.5);
+            outline-offset: 2px;
         }
     </style>
 </head>
@@ -547,7 +813,29 @@
     <button class="nav-btn" id="backBtn" disabled>←</button>
     <button class="nav-btn" id="forwardBtn" disabled>→</button>
     <button class="nav-btn" id="reloadBtn">⟳</button>
-    <input type="text" class="url-bar" id="urlBar" placeholder="Search or enter address (e.g., duckduckgo.com, onions.onion)">
+    <div class="url-bar-container" style="flex: 1; position: relative;">
+        <input type="text" class="url-bar" id="urlBar"
+               placeholder="Search or enter address (e.g., duckduckgo.com, onions.onion)">
+
+        <!-- History Toggle Button -->
+        <button class="history-toggle-btn" id="historyToggleBtn" title="Show History" style="display: none;">
+            ⌵
+        </button>
+
+        <!-- History Dropdown -->
+        <div class="history-dropdown" id="historyDropdown">
+            <div class="history-header">
+                <span>Recent History</span>
+                <button class="clear-history-btn" id="clearHistoryBtn" title="Clear history">✕</button>
+            </div>
+            <div class="history-list" id="historyList">
+                <!-- History items will be added here -->
+            </div>
+            <div class="history-empty" id="historyEmpty">
+                No recent history
+            </div>
+        </div>
+    </div>
     <button class="action-btn" id="dashboardBtn">📊 Dashboard</button>
 </div>
 
