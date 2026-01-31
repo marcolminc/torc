@@ -5,11 +5,13 @@ const path = require('path');
 const fs = require('fs');
 const TorManager = require('./tor-manager');
 const CircuitManager = require('./circuit-manager');
+const CookieSecurity = require('./cookie-security')
 
 // Application state
 let torManager = null;
 let torConnected = false;
 let circuitManager = null;
+let cookieSecurity = null
 let mainWindow = null;
 let splashWindow = null;
 let browserView = null;
@@ -222,11 +224,15 @@ async function applySecurityLevel(level, session) {
                     console.log(`[Low Security] Permission request: ${permission}`);
                     callback(allowed.includes(permission));
                 });
+                // No cookie isolation, standard behavior
+                session.cookies.flushStore().catch(console.error)
                 break;
 
             case 'medium':
                 console.log('🟡 Medium security: Default permissions');
                 session.setPermissionRequestHandler(null);
+                // enable first-party isolation
+                session.cookies.flushStore().catch(console.error)
                 break;
 
             case 'high':
@@ -250,6 +256,8 @@ async function applySecurityLevel(level, session) {
                     }
                     callback({ cancel: false });
                 });
+                // strict first-party isolation + block third-party cookies
+                session.cookies.flushStore().catch(console.error)
                 break;
         }
 
@@ -276,6 +284,9 @@ async function applySecurityLevel(level, session) {
                 // Don't fail the entire operation if JS execution fails
             }
         }
+
+        // apply partition-based cookie isolation
+        await cookieSecurity.apply(level, session)
 
         console.log(`✅ Security level ${level} applied successfully`);
         return true;
@@ -721,6 +732,10 @@ ipcMain.handle('set-security-level', async (event, level) => {
                     break;
             }
 
+            // Apply cookie isolation based on security level
+            await cookieSecurity.apply(level, ses)
+            console.log(`✅ Cookie isolation applied for level: ${level}`);
+
             // Update BrowserView if possible (non-blocking)
             if (browserView && !browserView.webContents.isDestroyed()) {
                 // Don't await this - make it fire-and-forget
@@ -834,6 +849,7 @@ ipcMain.handle('toggle-view-visibility', (event, isVisible) => {
 // ==================== APP LIFECYCLE ====================
 
 app.whenReady().then(async () => {
+    cookieSecurity = new CookieSecurity()
     console.log('🚀 Application starting...');
 
     // Simple IPC registration logging

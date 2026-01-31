@@ -95,9 +95,9 @@ const TorBrowser = (() => {
 
     // Security level descriptions
     const securityDescriptions = {
-        low: 'Low: Maximum compatibility. Minimal fingerprinting protection.',
-        medium: 'Medium: Balanced protection. Canvas/WebGL blocked, screen spoofed.',
-        high: 'High: Maximum privacy. All fingerprinting blocked, permissions restricted.'
+        low: 'Low: Maximum compatibility. Minimal protection.',
+        medium: 'Medium: Balanced protection.',
+        high: 'High: Maximum privacy. Risking restrictive/broken sites.'
     };
 
     // Security level button colors
