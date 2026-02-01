@@ -1,21 +1,25 @@
 const { applySecurityPolicy } = require('./security-policy');
-
 const { app, BrowserWindow, BrowserView, ipcMain, session } = require('electron');
 const path = require('path');
-const fs = require('fs');
 const TorManager = require('./tor-manager');
 const CircuitManager = require('./circuit-manager');
-const CookieSecurity = require('./cookie-security')
+const CookieSecurity = require('./cookie-security');
+const CookieIsolation = require('./cookie-isolation');
 
 // Application state
 let torManager = null;
 let torConnected = false;
 let circuitManager = null;
-let cookieSecurity = null
+let cookieSecurity = null;
+let cookieIsolation = null;
 let mainWindow = null;
 let splashWindow = null;
 let browserView = null;
 let currentSecurityLevel = 'medium';
+let browserViewCache = new Map();
+let currentPartitionName = 'persist:tor-session'; // Track current partition
+
+// Browser history state
 let browserHistory = {
     back: [],
     forward: [],
@@ -63,32 +67,68 @@ function createWindow() {
     mainWindow.maximize();
     mainWindow.loadFile('index.html');
 
-    // Create BrowserView with default security settings (medium)
-    browserView = new BrowserView({
-        webPreferences: {
-            contextIsolation: true,
-            nodeIntegration: false,
-            partition: 'persist:tor-session',
-            preload: path.join(__dirname, 'fingerprint-protection.js'),
-            webSecurity: true,
-            allowRunningInsecureContent: false,
-            images: true,
-            webgl: false,
-            plugins: false
+    // Create initial BrowserView with default session
+    createBrowserViewForPartition(currentPartitionName);
+
+    // Load a default page
+    setTimeout(() => {
+        if (browserView && !browserView.webContents.isDestroyed()) {
+            browserView.webContents.loadURL('https://duckduckgo.com')
+                .then(() => console.log('✅ Default page loaded'))
+                .catch(err => console.error('❌ Failed to load default page:', err));
         }
-    });
+    }, 1000);
 
-    mainWindow.setBrowserView(browserView);
-    updateBrowserViewBounds();
-    mainWindow.on('resize', updateBrowserViewBounds);
+    setupDevToolsShortcut();
 
-    // Configure Tor proxy when available
-    if (torManager && torManager.isReady()) {
-        configureTorProxy();
+    // Set main window references for cookie managers
+    if (cookieSecurity?.setMainWindow) {
+        cookieSecurity.setMainWindow(mainWindow);
+    }
+    if (cookieIsolation?.setMainWindow) {
+        cookieIsolation.setMainWindow(mainWindow);
+    }
+}
+
+function createBrowserViewForPartition(partitionName) {
+    console.log(`🔧 Creating BrowserView for partition: ${partitionName}`);
+
+    // Check cache first
+    if (browserViewCache.has(partitionName)) {
+        console.log(`📦 Using cached BrowserView for: ${partitionName}`);
+        browserView = browserViewCache.get(partitionName);
+    } else {
+        // Create new BrowserView
+        browserView = new BrowserView({
+            webPreferences: {
+                contextIsolation: true,
+                nodeIntegration: false,
+                partition: partitionName,
+                preload: path.join(__dirname, 'fingerprint-protection.js'),
+                webSecurity: true,
+                allowRunningInsecureContent: false,
+                images: true,
+                webgl: false,
+                plugins: false
+            }
+        });
+
+        // Cache it
+        browserViewCache.set(partitionName, browserView);
+        console.log(`🆕 Created and cached new BrowserView for: ${partitionName}`);
     }
 
+    // Set the BrowserView
+    mainWindow.setBrowserView(browserView);
+    updateBrowserViewBounds();
+
+    // Setup navigation listeners
     setupNavigationListeners();
-    setupDevToolsShortcut();
+
+    // Update current partition tracking
+    currentPartitionName = partitionName;
+
+    return browserView;
 }
 
 function updateBrowserViewBounds() {
@@ -106,20 +146,30 @@ function updateBrowserViewBounds() {
 function setupNavigationListeners() {
     if (!browserView || !mainWindow) return;
 
+    // Remove any existing listeners first
+    const webContents = browserView.webContents;
+    webContents.removeAllListeners('did-navigate');
+    webContents.removeAllListeners('did-navigate-in-page');
+    webContents.removeAllListeners('page-title-updated');
+
+    // Setup new listeners
     browserView.webContents.on('did-navigate', (event, url) => {
+        console.log(`🌐 Navigated to: ${url}`);
         mainWindow.webContents.send('url-changed', url);
         updateHistory(url);
     });
 
     browserView.webContents.on('did-navigate-in-page', (event, url) => {
+        console.log(`🌐 Navigated in-page to: ${url}`);
         mainWindow.webContents.send('url-changed', url);
     });
 
     browserView.webContents.on('page-title-updated', (event, title) => {
+        console.log(`📝 Page title updated: ${title}`);
         mainWindow.webContents.send('page-title-changed', title);
     });
 
-    // Update history state after navigation
+    // Update history state
     browserView.webContents.on('did-navigate', () => {
         setTimeout(() => sendHistoryUpdate(), 100);
     });
@@ -127,6 +177,8 @@ function setupNavigationListeners() {
     browserView.webContents.on('did-navigate-in-page', () => {
         setTimeout(() => sendHistoryUpdate(), 100);
     });
+
+    console.log('✅ Navigation listeners setup for BrowserView');
 }
 
 function setupDevToolsShortcut() {
@@ -165,15 +217,15 @@ function sendHistoryUpdate() {
 
 // ==================== TOR PROXY MANAGEMENT ====================
 
-async function configureTorProxy(sessionInstance = browserView?.webContents?.session) {
-    if (!torManager || !torManager.isReady() || !sessionInstance) {
+async function configureTorProxy(sessionInstance = browserView?.webContents?.session, silent = false) {
+    if (!torManager?.isReady() || !sessionInstance) {
         console.error('Tor is not ready for proxy configuration');
         return false;
     }
 
     try {
         const proxyUrl = torManager.getProxyUrl();
-        console.log('Configuring Tor proxy:', proxyUrl);
+        console.log(`🔧 Configuring Tor proxy${silent ? ' (silent)' : ''}: ${proxyUrl}`);
 
         await sessionInstance.setProxy({
             proxyRules: proxyUrl,
@@ -181,66 +233,65 @@ async function configureTorProxy(sessionInstance = browserView?.webContents?.ses
         });
 
         torConnected = true;
-        if (mainWindow) {
+
+        if (!silent && mainWindow) {
             mainWindow.webContents.send('tor-status-changed', 'connected');
         }
-        console.log('✓ Tor proxy configured');
+
+        console.log('✅ Tor proxy configured' + (silent ? ' silently' : ''));
         return true;
     } catch (error) {
-        console.error('Failed to configure Tor proxy:', error);
+        console.error('❌ Failed to configure Tor proxy:', error);
         torConnected = false;
-        if (mainWindow) {
+
+        if (!silent && mainWindow) {
             mainWindow.webContents.send('tor-status-changed', 'disconnected');
         }
+
         return false;
+    }
+}
+
+function reconnectTorStatus() {
+    if (mainWindow && torConnected) {
+        mainWindow.webContents.send('tor-status-changed', 'connected');
+        console.log('📡 Re-sent Tor connected status');
     }
 }
 
 // ==================== SECURITY LEVEL MANAGEMENT ====================
 
 async function applySecurityLevel(level, session) {
-    console.log(`🔒 [Main] Applying security level: ${level} to session:`, session ? 'valid' : 'invalid');
+    console.log(`🔒 Applying security level: ${level}`);
 
     try {
-        // Basic validation
-        if (!session) {
-            throw new Error('No session provided');
-        }
-
         // Validate level
         const validLevels = ['low', 'medium', 'high'];
         if (!validLevels.includes(level)) {
             throw new Error(`Invalid security level: ${level}`);
         }
 
-        // Configure session permissions based on level
-        console.log(`[MAIN] Configuring session permissions for level: ${level}`);
+        if (!session) {
+            throw new Error('No session provided');
+        }
 
+        console.log(`🔧 Configuring session permissions for level: ${level}`);
+
+        // Configure permissions
         switch (level) {
             case 'low':
-                console.log('🟢 Low security: Allowing most permissions');
                 session.setPermissionRequestHandler((webContents, permission, callback) => {
                     const allowed = ['media', 'geolocation', 'notifications'];
-                    console.log(`[Low Security] Permission request: ${permission}`);
                     callback(allowed.includes(permission));
                 });
-                // No cookie isolation, standard behavior
-                session.cookies.flushStore().catch(console.error)
                 break;
 
             case 'medium':
-                console.log('🟡 Medium security: Default permissions');
-                session.setPermissionRequestHandler(null);
-                // enable first-party isolation
-                session.cookies.flushStore().catch(console.error)
+                session.setPermissionRequestHandler(null); // Default behavior
                 break;
 
             case 'high':
-                console.log('🔴 High security: Blocking all permissions');
-                session.setPermissionRequestHandler(() => {
-                    console.log(`[High Security] Blocked permission request`);
-                    return false;
-                });
+                session.setPermissionRequestHandler(() => false); // Block all
 
                 // Block fingerprinting scripts
                 session.webRequest.onBeforeRequest((details, callback) => {
@@ -249,44 +300,41 @@ async function applySecurityLevel(level, session) {
 
                     for (const pattern of blockedPatterns) {
                         if (url.includes(pattern)) {
-                            console.log(`[High Security] Blocked: ${details.url}`);
+                            console.log(`🚫 Blocked: ${details.url}`);
                             callback({ cancel: true });
                             return;
                         }
                     }
                     callback({ cancel: false });
                 });
-                // strict first-party isolation + block third-party cookies
-                session.cookies.flushStore().catch(console.error)
                 break;
         }
 
-        // Update fingerprint protection in BrowserView if it exists
+        // Flush cookies
+        session.cookies.flushStore().catch(console.error);
+
+        // Apply cookie security and isolation
+        if (cookieSecurity) {
+            await cookieSecurity.apply(level, session);
+        }
+        if (cookieIsolation) {
+            await cookieIsolation.apply(level, session);
+        }
+
+        // Update fingerprint protection in BrowserView
         if (browserView && !browserView.webContents.isDestroyed()) {
             try {
                 await browserView.webContents.executeJavaScript(`
-                    try {
-                        if (window.torcUpdateSecurityLevel) {
-                            window.torcUpdateSecurityLevel('${level}');
-                            console.log('[Tor Browser] Security level updated to: ${level.toUpperCase()}');
-                            true;
-                        } else {
-                            console.warn('[Tor Browser] torcUpdateSecurityLevel not found');
-                            true;
-                        }
-                    } catch (error) {
-                        console.error('[Tor Browser] Failed to update security level:', error);
-                        false;
+                    if (window.torcUpdateSecurityLevel) {
+                        window.torcUpdateSecurityLevel('${level}');
                     }
-                `, true);
+                    window.TORC_SECURITY_LEVEL = '${level}';
+                    console.log('[BrowserView] Security level: ${level}');
+                `);
             } catch (jsError) {
-                console.warn('[MAIN] Failed to execute JavaScript in BrowserView:', jsError.message);
-                // Don't fail the entire operation if JS execution fails
+                console.warn('⚠️ Failed to update BrowserView security level:', jsError.message);
             }
         }
-
-        // apply partition-based cookie isolation
-        await cookieSecurity.apply(level, session)
 
         console.log(`✅ Security level ${level} applied successfully`);
         return true;
@@ -306,6 +354,7 @@ ipcMain.handle('load-url', async (event, url) => {
 
     try {
         // Add protocol if missing
+        const originalUrl = url;
         if (!url.startsWith('http://') && !url.startsWith('https://')) {
             if (!url.includes('.') || url.includes(' ')) {
                 url = 'https://duckduckgo.com/?q=' + encodeURIComponent(url);
@@ -316,25 +365,64 @@ ipcMain.handle('load-url', async (event, url) => {
             }
         }
 
-        try {
-            await browserView.webContents.loadURL(url);
+        console.log(`🌐 Loading URL: ${url}`);
 
-            // Update history
-            if (browserHistory.current) {
-                browserHistory.back.push(browserHistory.current);
+        // Get partition for this URL
+        const partitionName = cookieIsolation?.getPartitionForUrl(url) || 'persist:tor-default';
+
+        // Track current partition in cookie isolation
+        if (cookieIsolation?.setCurrentPartition) {
+            cookieIsolation.setCurrentPartition(partitionName);
+        }
+
+        // Check if we need to switch partitions
+        if (currentPartitionName !== partitionName) {
+            console.log(`🔄 Switching from ${currentPartitionName} to ${partitionName}`);
+
+            // Create/switch to new BrowserView
+            createBrowserViewForPartition(partitionName);
+
+            // Configure Tor proxy for new session
+            if (torManager?.isReady()) {
+                await configureTorProxy(browserView.webContents.session, true);
             }
-            browserHistory.current = url;
-            browserHistory.forward = [];
-            sendHistoryUpdate();
 
-            return { success: true, url };
-        } catch (loadError) {
-            // HTTPS fallback for .onion sites
-            if (url.startsWith('https://') && url.includes('.onion')) {
-                console.log('HTTPS failed for .onion, trying HTTP fallback...');
-                const httpUrl = url.replace('https://', 'http://');
+            // Reapply security settings
+            await applySecurityLevel(currentSecurityLevel, browserView.webContents.session);
+
+            // Reconnect Tor status
+            reconnectTorStatus();
+
+            // Reset history for new partition
+            browserHistory = { back: [], forward: [], current: null };
+        }
+
+        // Load the URL
+        await browserView.webContents.loadURL(url);
+
+        // Update history
+        if (browserHistory.current) {
+            browserHistory.back.push(browserHistory.current);
+        }
+        browserHistory.current = url;
+        browserHistory.forward = [];
+        sendHistoryUpdate();
+
+        console.log(`✅ Successfully loaded: ${url}`);
+        return { success: true, url };
+
+    } catch (loadError) {
+        console.error(`❌ Failed to load URL: ${loadError.message}`);
+
+        // HTTPS fallback for .onion sites
+        if (url.startsWith('https://') && url.includes('.onion')) {
+            console.log('🔄 HTTPS failed for .onion, trying HTTP fallback...');
+            const httpUrl = url.replace('https://', 'http://');
+
+            try {
                 await browserView.webContents.loadURL(httpUrl);
 
+                // Update history
                 if (browserHistory.current) {
                     browserHistory.back.push(browserHistory.current);
                 }
@@ -343,14 +431,16 @@ ipcMain.handle('load-url', async (event, url) => {
                 sendHistoryUpdate();
 
                 return { success: true, url: httpUrl };
+            } catch (httpError) {
+                console.error(`❌ HTTP fallback also failed: ${httpError.message}`);
             }
-            throw loadError;
         }
-    } catch (error) {
-        return { success: false, error: error.message };
+
+        return { success: false, error: loadError.message };
     }
 });
 
+// Navigation handlers
 ipcMain.handle('go-back', async () => {
     if (!browserView) return;
 
@@ -457,7 +547,7 @@ ipcMain.handle('stop-tor', async () => {
         }
 
         if (torManager) {
-            torManager.stop();
+            await torManager.stop();
         }
 
         if (circuitManager) {
@@ -524,19 +614,7 @@ ipcMain.handle('get-tor-status', async () => {
     };
 });
 
-ipcMain.handle('test-tor-connection', async () => {
-    return { success: true, connected: torConnected };
-});
-
-ipcMain.handle('get-proxy-info', () => {
-    return {
-        socksPort: torManager ? torManager.socksPort : null,
-        controlPort: torManager ? torManager.getControlPort() : null,
-        proxyUrl: torManager ? torManager.getProxyUrl() : null
-    };
-});
-
-// Circuit Management
+// Circuit Management (keep existing)
 ipcMain.handle('get-circuit-info', async () => {
     if (!circuitManager) {
         return {
@@ -573,97 +651,60 @@ ipcMain.handle('get-circuit-info', async () => {
     }
 });
 
-ipcMain.handle('new-identity', async () => {
-    if (!circuitManager) {
+// Security Management
+ipcMain.handle('set-security-level', async (event, level) => {
+    console.log(`🎯 Setting security level to: ${level}`);
+
+    if (!['low', 'medium', 'high'].includes(level)) {
         return {
             success: false,
-            error: 'Circuit manager not initialized'
+            error: `Invalid security level: ${level}`
         };
     }
 
-    try {
-        const newCircuit = await circuitManager.newIdentity();
+    currentSecurityLevel = level;
+    console.log(`🔧 Current security level updated to: ${level}`);
 
-        if (newCircuit && mainWindow) {
-            mainWindow.webContents.send('circuit-changed', newCircuit);
-            mainWindow.webContents.send('tor-status-changed', 'new_identity');
-            return {
-                success: true,
-                message: 'New identity created',
-                circuit: newCircuit
-            };
-        } else {
-            return {
-                success: false,
-                error: 'Failed to create new identity'
-            };
+    try {
+        const ses = browserView?.webContents?.session || session.defaultSession;
+
+        if (ses) {
+            await applySecurityLevel(level, ses);
         }
+
+        // Send event to renderer
+        if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('security-level-changed', level);
+            console.log(`📡 Event sent: security-level-changed -> ${level}`);
+        }
+
+        return {
+            success: true,
+            message: `Security level set to ${level}`,
+            level: level,
+            timestamp: Date.now()
+        };
+
     } catch (error) {
-        console.error('Failed to create new identity:', error);
-        return { success: false, error: error.message };
+        console.error(`❌ Error setting security level:`, error);
+        return {
+            success: false,
+            error: error.message,
+            level: level,
+            timestamp: Date.now()
+        };
     }
 });
 
-ipcMain.handle('new-circuit', async () => {
-    if (!circuitManager) {
-        return { success: false, error: 'Circuit manager not initialized' };
-    }
-
-    try {
-        const response = await circuitManager.sendCommand('SIGNAL NEWNYM');
-
-        if (response.includes('250 OK')) {
-            await new Promise(resolve => setTimeout(resolve, 3000));
-            const newCircuit = await circuitManager.getCircuitInfo();
-
-            if (newCircuit && mainWindow) {
-                mainWindow.webContents.send('circuit-changed', newCircuit);
-                return {
-                    success: true,
-                    message: 'New circuit created',
-                    circuit: newCircuit
-                };
-            }
-        }
-
-        return { success: false, error: 'Failed to create new circuit' };
-    } catch (error) {
-        return { success: false, error: error.message };
-    }
+ipcMain.handle('get-security-level', () => {
+    console.log(`📡 Returning security level: ${currentSecurityLevel}`);
+    return {
+        level: currentSecurityLevel,
+        timestamp: Date.now()
+    };
 });
 
-ipcMain.handle('set-circuit-settings', async (event, settings) => {
-    if (!circuitManager) {
-        return { success: false, error: 'Circuit manager not initialized' };
-    }
-
-    try {
-        let commands = [];
-
-        if (settings.EntryNodes) {
-            commands.push(`SETCONF EntryNodes=${settings.EntryNodes}`);
-        }
-
-        if (settings.ExitNodes) {
-            commands.push(`SETCONF ExitNodes=${settings.ExitNodes}`);
-        }
-
-        if (settings.StrictNodes !== undefined) {
-            commands.push(`SETCONF StrictNodes=${settings.StrictNodes ? '1' : '0'}`);
-        }
-
-        for (const command of commands) {
-            await circuitManager.sendCommand(command);
-        }
-
-        await circuitManager.sendCommand('SIGNAL RELOAD');
-        return { success: true, message: 'Circuit settings updated' };
-    } catch (error) {
-        return { success: false, error: error.message };
-    }
-});
-
-// Security and Cache Management
+// Cache Management
 ipcMain.handle('clear-cache', async () => {
     try {
         if (browserView?.webContents?.session) {
@@ -690,127 +731,50 @@ ipcMain.handle('clear-cookies', async () => {
     }
 });
 
-// Update the IPC handler to be more robust:
-ipcMain.handle('set-security-level', async (event, level) => {
-    console.log(`🎯 [MAIN] set-security-level called: ${level}`);
-
-    // Immediate validation
-    if (!['low', 'medium', 'high'].includes(level)) {
-        return {
-            success: false,
-            error: `Invalid security level: ${level}`
-        };
-    }
-
-    // Update the state immediately
-    currentSecurityLevel = level;
-    console.log(`[MAIN] Current security level updated to: ${level}`);
-
+// Partition Management
+ipcMain.handle('test-partition', async (event, url) => {
     try {
-        // Get session - simplified
-        const ses = browserView?.webContents?.session || session.defaultSession;
-
-        if (!ses) {
-            console.warn('[MAIN] No session available, but level was stored');
-            // Still return success since we stored the level
-        } else {
-            // Apply basic session settings - minimal changes
-            console.log(`[MAIN] Applying ${level} security to session`);
-
-            switch (level) {
-                case 'low':
-                    ses.setPermissionRequestHandler((webContents, permission, callback) => {
-                        const allowed = ['media'];
-                        callback(allowed.includes(permission));
-                    });
-                    break;
-                case 'medium':
-                    ses.setPermissionRequestHandler(null); // Default behavior
-                    break;
-                case 'high':
-                    ses.setPermissionRequestHandler(() => false); // Block all
-                    break;
-            }
-
-            // Apply cookie isolation based on security level
-            await cookieSecurity.apply(level, ses)
-            console.log(`✅ Cookie isolation applied for level: ${level}`);
-
-            // Update BrowserView if possible (non-blocking)
-            if (browserView && !browserView.webContents.isDestroyed()) {
-                // Don't await this - make it fire-and-forget
-                browserView.webContents.executeJavaScript(`
-                    if (window.torcUpdateSecurityLevel) {
-                        window.torcUpdateSecurityLevel('${level}');
-                    }
-                    window.TORC_SECURITY_LEVEL = '${level}';
-                    console.log('[BrowserView] Security level: ${level}');
-                `).catch(e => {
-                    // Ignore errors - it's okay if this fails
-                    console.log('[MAIN] BrowserView JS update optional:', e.message);
-                });
-            }
-        }
-
-        // Send event to renderer (non-blocking)
-        if (mainWindow && !mainWindow.isDestroyed()) {
-            try {
-                mainWindow.webContents.send('security-level-changed', level);
-                console.log(`[MAIN] Event sent: security-level-changed -> ${level}`);
-            } catch (e) {
-                console.log('[MAIN] Could not send event (window might be closing)');
-            }
-        }
-
-        console.log(`✅ [MAIN] Security level ${level} processed successfully`);
-
+        const partition = cookieIsolation?.getPartitionForUrl(url) || 'persist:tor-default';
         return {
             success: true,
-            message: `Security level set to ${level}`,
-            level: level,
-            timestamp: Date.now()
+            url: url,
+            partition: partition,
+            currentPartition: cookieIsolation?.getCurrentPartition() || null
         };
-
     } catch (error) {
-        console.error(`❌ [MAIN] Error in set-security-level:`, error);
-
-        // Even if there's an error, we still stored the level
-        return {
-            success: false,
-            error: error.message,
-            level: level, // Still return the level we tried to set
-            timestamp: Date.now()
-        };
+        return { success: false, error: error.message };
     }
 });
 
-// Add this function to test IPC from renderer
-function testIPCDirectly() {
-    console.log('\n🔧 DIRECT IPC TEST - Calling from renderer console:');
-    console.log('window.electronAPI.testPing().then(console.log).catch(console.error)');
-    console.log('window.electronAPI.testSecurity("low").then(console.log).catch(console.error)');
-    console.log('window.electronAPI.setSecurityLevel("low").then(console.log).catch(console.error)\n');
-}
-
-// Call it when ready
-setTimeout(testIPCDirectly, 2000);
-
-// Also update get-security-level handler:
-ipcMain.handle('get-security-level', () => {
-    console.log(`[IPC get-security-level] Returning: ${currentSecurityLevel}`);
+ipcMain.handle('get-current-partition', async () => {
     return {
-        level: currentSecurityLevel,
-        timestamp: Date.now()
+        success: true,
+        partition: cookieIsolation?.getCurrentPartition() || currentPartitionName
     };
 });
 
-// Additional Handlers
-ipcMain.handle('get-tor-version', () => {
-    return { version: 'Unknown' };
+ipcMain.handle('clear-partition', async (event, partitionName) => {
+    try {
+        if (partitionName) {
+            const partitionSession = session.fromPartition(partitionName);
+            await partitionSession.clearStorageData();
+            console.log(`🍪 Cleared partition: ${partitionName}`);
+        } else if (cookieIsolation) {
+            await cookieIsolation.clearAllPartitions();
+        }
+        return { success: true, message: 'Partition cleared' };
+    } catch (error) {
+        return { success: false, error: error.message };
+    }
 });
 
-ipcMain.handle('get-bootstrap-progress', () => {
-    return { progress: 100, status: 'Bootstrapped' };
+ipcMain.handle('list-partitions', async () => {
+    return {
+        success: true,
+        partitions: cookieIsolation?.listPartitions() || [],
+        currentPartition: cookieIsolation?.getCurrentPartition() || currentPartitionName,
+        timestamp: Date.now()
+    };
 });
 
 // Window Controls
@@ -849,37 +813,22 @@ ipcMain.handle('toggle-view-visibility', (event, isVisible) => {
 // ==================== APP LIFECYCLE ====================
 
 app.whenReady().then(async () => {
-    cookieSecurity = new CookieSecurity()
+    // Initialize cookie managers
+    cookieSecurity = new CookieSecurity();
+    cookieIsolation = new CookieIsolation();
     console.log('🚀 Application starting...');
-
-    // Simple IPC registration logging
-    console.log('📡 IPC handlers registered (counts will show when called)');
-
-    // Track IPC calls
-    const originalHandle = ipcMain.handle;
-    ipcMain.handle = function(channel, listener) {
-        console.log(`📡 Registering IPC handler: ${channel}`);
-        return originalHandle.call(this, channel, async (event, ...args) => {
-            console.log(`📡 IPC call: ${channel}`, args);
-            try {
-                const result = await listener(event, ...args);
-                console.log(`📡 IPC success: ${channel}`);
-                return result;
-            } catch (error) {
-                console.error(`📡 IPC error in ${channel}:`, error);
-                throw error;
-            }
-        });
-    };
 
     // Apply security policies
     applySecurityPolicy();
 
+    // Create windows
     createSplashWindow();
     createWindow();
 
+    // Initialize Tor manager
     torManager = new TorManager();
 
+    // Setup bootstrap progress listener
     torManager.onBootstrapProgress((progressData) => {
         if (splashWindow && !splashWindow.isDestroyed()) {
             splashWindow.webContents.send('bootstrap-progress', progressData);
@@ -893,8 +842,12 @@ app.whenReady().then(async () => {
             await torManager.start();
             console.log('✅ Tor started successfully');
 
-            await configureTorProxy();
+            // Configure proxy silently on startup
+            if (browserView?.webContents?.session) {
+                await configureTorProxy(browserView.webContents.session, true);
+            }
 
+            // Initialize circuit manager
             circuitManager = new CircuitManager(
                 torManager.getControlPort(),
                 '127.0.0.1'
@@ -905,9 +858,18 @@ app.whenReady().then(async () => {
                 await circuitManager.authenticate();
                 console.log('✅ Circuit manager connected');
             } catch (error) {
-                console.error('⚠️ Circuit manager failed:', error.message);
+                console.warn('⚠️ Circuit manager failed:', error.message);
             }
 
+            // Send initial connected status
+            if (mainWindow && !mainWindow.isDestroyed()) {
+                setTimeout(() => {
+                    mainWindow.webContents.send('tor-status-changed', 'connected');
+                    console.log('📡 Sent initial "connected" status to renderer');
+                }, 1000);
+            }
+
+            // Close splash and show main window
             if (splashWindow && !splashWindow.isDestroyed()) {
                 splashWindow.webContents.send('tor-ready');
                 await new Promise(resolve => setTimeout(resolve, 800));

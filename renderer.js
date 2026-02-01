@@ -1072,6 +1072,10 @@ const TorBrowser = (() => {
                 } catch (error) {
                     console.error('Error getting initial circuit info:', error);
                 }
+                // Show notification if not already connected
+                if (elements.status && !elements.status.classList.contains('connected')) {
+                    showNotification('Tor connected automatically', 'success');
+                }
             } else if (torStatus.running) {
                 state.torRunning = true;
                 if (elements.status) {
