@@ -53,7 +53,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     windowMinimize: () => ipcRenderer.invoke('window-minimize'),
     windowMaximize: () => ipcRenderer.invoke('window-maximize'),
     windowClose: () => ipcRenderer.invoke('window-close'),
-    isMaximized: () => ipcRenderer.invoke('is-maximized')
+    isMaximized: () => ipcRenderer.invoke('is-maximized'),
+
+    testPartition: (url) => ipcRenderer.invoke('test-partition', url),
+    getCurrentPartition: () => ipcRenderer.invoke('get-current-partition'),
+    clearPartition: (partitionName) => ipcRenderer.invoke('clear-partition', partitionName),
+    // Add debug function
+    listPartitions: () => ipcRenderer.invoke('list-partitions')
 });
 
 // Optional: Add debug logging for development
