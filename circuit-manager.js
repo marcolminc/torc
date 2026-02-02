@@ -25,7 +25,7 @@ class CircuitManager {
             this.socket = new net.Socket();
 
             // Set socket timeout
-            this.socket.setTimeout(10000);
+            this.socket.setTimeout(50000);
 
             this.socket.connect(this.controlPort, this.controlHost, () => {
                 console.log('✓ Connected to Tor control port');

@@ -59,7 +59,39 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getCurrentPartition: () => ipcRenderer.invoke('get-current-partition'),
     clearPartition: (partitionName) => ipcRenderer.invoke('clear-partition', partitionName),
     // Add debug function
-    listPartitions: () => ipcRenderer.invoke('list-partitions')
+    listPartitions: () => ipcRenderer.invoke('list-partitions'),
+
+    // Tab management
+    createTab: (options) => ipcRenderer.invoke('create-tab', options),
+    switchTab: (tabId) => ipcRenderer.invoke('switch-tab', tabId),
+    closeTab: (tabId) => ipcRenderer.invoke('close-tab', tabId),
+    duplicateTab: (tabId) => ipcRenderer.invoke('duplicate-tab', tabId),
+    pinTab: (tabId) => ipcRenderer.invoke('pin-tab', tabId),
+    unpinTab: (tabId) => ipcRenderer.invoke('unpin-tab', tabId),
+    muteTab: (tabId) => ipcRenderer.invoke('mute-tab', tabId),
+    unmuteTab: (tabId) => ipcRenderer.invoke('unmute-tab', tabId),
+    moveTab: (tabId, newPosition) => ipcRenderer.invoke('move-tab', tabId, newPosition),
+    closeOtherTabs: (tabId) => ipcRenderer.invoke('close-other-tabs', tabId),
+    closeTabsToRight: (tabId) => ipcRenderer.invoke('close-tabs-to-right', tabId),
+    closeAllTabs: () => ipcRenderer.invoke('close-all-tabs'),
+    restoreTab: (index) => ipcRenderer.invoke('restore-tab', index),
+    getAllTabs: () => ipcRenderer.invoke('get-all-tabs'),
+    getTab: (tabId) => ipcRenderer.invoke('get-tab', tabId),
+    getActiveTab: () => ipcRenderer.invoke('get-active-tab'),
+    loadUrlInTab: (tabId, url) => ipcRenderer.invoke('load-url-in-tab', tabId, url),
+    reloadTab: (tabId, bypassCache) => ipcRenderer.invoke('reload-tab', tabId, bypassCache),
+    goBackInTab: (tabId) => ipcRenderer.invoke('go-back-in-tab', tabId),
+    goForwardInTab: (tabId) => ipcRenderer.invoke('go-forward-in-tab', tabId),
+    stopTabLoading: (tabId) => ipcRenderer.invoke('stop-tab-loading', tabId),
+
+    // Tab event listeners
+    onTabCreated: (callback) => ipcRenderer.on('tab-created', (event, data) => callback(data)),
+    onTabClosed: (callback) => ipcRenderer.on('tab-closed', (event, data) => callback(data)),
+    onTabSwitched: (callback) => ipcRenderer.on('tab-switched', (event, data) => callback(data)),
+    onTabUpdated: (callback) => ipcRenderer.on('tab-updated', (event, data) => callback(data)),
+    onTabReordered: (callback) => ipcRenderer.on('tab-reordered', (event, data) => callback(data)),
+    // Tab error event
+    onTabError: (callback) => ipcRenderer.on('tab-error', (event, errorData) => callback(errorData))
 });
 
 // Optional: Add debug logging for development

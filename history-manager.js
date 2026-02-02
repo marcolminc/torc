@@ -44,8 +44,12 @@ class HistoryEntry {
 
     generateFaviconUrl(url) {
         try {
-            const urlObj = new URL(url);
-            return `https://www.google.com/s2/favicons?domain=${urlObj.hostname}&sz=16`;
+            if (url.includes('.onion')) {
+                // Return a local asset or a generic onion icon string
+                // Do not attempt to fetch from clear-net resolvers
+                return '🧅'; // Or a base64 encoded string of an onion logo
+            }
+            return `https://www.google.com/s2/favicons?domain=${new URL(url).hostname}`;
         } catch {
             return null;
         }
