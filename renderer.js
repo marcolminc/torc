@@ -1,6 +1,6 @@
 /**
  * Tor Browser - Renderer Process
- * Main UI controller for the Tor Browser application
+ * Main UI controller for the Tor Browser application with tab support
  */
 
 // ==================== MODULE PATTERN & STATE MANAGEMENT ====================
@@ -15,6 +15,9 @@ const TorBrowser = (() => {
         dashboardOpen: false,
         electronAPI: null,
         isChangingSecurityLevel: false,
+        // Tab management
+        tabs: new Map(),
+        activeTabId: null,
         // Track previous state to detect changes
         previousState: {
             torRunning: false,
@@ -34,7 +37,11 @@ const TorBrowser = (() => {
         minimizeBtn: null,
         maximizeBtn: null,
         closeBtn: null,
-        dashboardModal: null
+        dashboardModal: null,
+        // Tab elements
+        tabBar: null,
+        newTabBtn: null,
+        tabOverflowBtn: null
     };
 
     // Notification styles
@@ -91,13 +98,48 @@ const TorBrowser = (() => {
         .notification-close:hover {
             opacity: 1;
         }
+
+        /* Tab context menu styles */
+        .tab-context-menu {
+            position: fixed;
+            background: white;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            z-index: 1000;
+            min-width: 180px;
+            font-size: 12px;
+        }
+
+        .tab-context-item {
+            padding: 8px 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .tab-context-item:hover {
+            background: #f0f0f0;
+        }
+
+        .tab-context-icon {
+            width: 16px;
+            text-align: center;
+        }
+
+        .tab-context-divider {
+            height: 1px;
+            background: #e0e0e0;
+            margin: 4px 0;
+        }
     `;
 
     // Security level descriptions
     const securityDescriptions = {
-        low: 'Low: Maximum compatibility. Minimal fingerprinting protection.',
-        medium: 'Medium: Balanced protection. Canvas/WebGL blocked, screen spoofed.',
-        high: 'High: Maximum privacy. All fingerprinting blocked, permissions restricted.'
+        low: 'Low: Maximum compatibility. Minimal protection.',
+        medium: 'Medium: Balanced protection.',
+        high: 'High: Maximum privacy. Risking restrictive/broken sites.'
     };
 
     // Security level button colors
@@ -120,6 +162,125 @@ const TorBrowser = (() => {
     };
 
     // ==================== UTILITY FUNCTIONS ====================
+
+    /**
+     * Escape HTML to prevent XSS
+     */
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    /**
+     * Check if string is a valid URL
+     */
+    function isValidUrl(string) {
+        try {
+            // Try to create a URL object
+            const url = new URL(string);
+            // Check if it has a valid protocol
+            return url.protocol === 'http:' || url.protocol === 'https:';
+        } catch (_) {
+            // If URL constructor throws, it's not a valid URL
+            return false;
+        }
+    }
+
+    /**
+     * Check if string could be a URL (has dots or looks like a domain)
+     */
+    function looksLikeUrl(string) {
+        const str = string.trim().toLowerCase();
+
+        // Common URL patterns
+        const urlPatterns = [
+            /^[a-z0-9]+([\-\.]{1}[a-z0-9]+)*\.[a-z]{2,}$/, // domain.com
+            /^[a-z0-9]+([\-\.]{1}[a-z0-9]+)*\.[a-z]{2,}\/.*$/, // domain.com/path
+            /^[a-z0-9]+\.onion(\/.*)?$/, // .onion sites
+            /^localhost(\/.*)?$/, // localhost
+            /^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(\/.*)?$/ // IP address
+        ];
+
+        return urlPatterns.some(pattern => pattern.test(str));
+    }
+
+    /**
+     * Convert input to proper URL
+     */
+    function normalizeUrl(input) {
+        const trimmed = input.trim();
+
+        // If it's already a valid URL, return it
+        if (isValidUrl(trimmed)) {
+            return trimmed;
+        }
+
+        // If it looks like a URL but missing protocol, add https://
+        if (looksLikeUrl(trimmed)) {
+            // Check if it already has a protocol
+            if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+                return 'https://' + trimmed;
+            }
+            return trimmed;
+        }
+
+        // Otherwise, treat as search query
+        const searchQuery = encodeURIComponent(trimmed);
+        return `https://duckduckgo.com/?q=${searchQuery}&t=torc`;
+    }
+
+    /**
+     * Setup URL bar event listeners
+     */
+    function setupUrlBarListeners() {
+        if (!elements.urlBar || !state.electronAPI) return;
+
+        elements.urlBar.addEventListener('keypress', async (e) => {
+            if (e.key === 'Enter') {
+                const input = elements.urlBar.value.trim();
+                if (!input) return;
+
+                try {
+                    // Normalize the URL (convert search to DuckDuckGo)
+                    const url = normalizeUrl(input);
+
+                    // Update URL bar with normalized URL
+                    if (elements.urlBar.value !== url) {
+                        elements.urlBar.value = url;
+                    }
+
+                // Handle .onion sites
+                if (input.includes('.onion') && !state.torRunning) {
+                    const startTor = confirm('This is a .onion site. Tor is not running. Start Tor?');
+                    if (!startTor) return;
+                    await startTorDaemon();
+
+                    // Wait a bit for Tor to start
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                }
+
+                    // Load the URL in active tab
+                    if (state.activeTabId) {
+                        const result = await state.electronAPI.loadUrlInTab(state.activeTabId, url);
+                        if (!result.success) {
+                            showNotification('Failed to load: ' + (result.error || 'unknown error'), 'error');
+                        }
+                    } else {
+                        showNotification('No active tab to load URL', 'error');
+                    }
+                } catch (error) {
+                    console.error('Error loading URL:', error);
+                    showNotification('Error: ' + error.message, 'error');
+                }
+            }
+        });
+
+        // Add URL bar focus shortcut
+        elements.urlBar.addEventListener('focus', () => {
+            elements.urlBar.select();
+        });
+    }
 
     /**
      * Check if state has changed significantly
@@ -169,6 +330,10 @@ const TorBrowser = (() => {
             elements.maximizeBtn = document.getElementById('maximizeBtn');
             elements.closeBtn = document.getElementById('closeBtn');
             elements.dashboardModal = document.getElementById('dashboardModal');
+            // Tab elements
+            elements.tabBar = document.getElementById('tabBar');
+            elements.newTabBtn = document.getElementById('newTabBtn');
+            elements.tabOverflowBtn = document.getElementById('tabOverflowBtn');
 
             console.log('✅ DOM elements initialized');
         } catch (error) {
@@ -222,6 +387,23 @@ const TorBrowser = (() => {
             windowClose: () => console.warn('Mock API: windowClose called'),
             isMaximized: async () => false,
             toggleViewVisibility: async () => console.warn('Mock API: toggleViewVisibility called'),
+            // Tab APIs
+            getAllTabs: async () => ({ success: false, tabs: [], activeTabId: null }),
+            createTab: async () => ({ success: false, error: 'Tab API not available' }),
+            switchTab: async () => ({ success: false, error: 'Tab API not available' }),
+            closeTab: async () => ({ success: false, error: 'Tab API not available' }),
+            loadUrlInTab: async () => ({ success: false, error: 'Tab API not available' }),
+            goBackInTab: async () => ({ success: false, error: 'Tab API not available' }),
+            goForwardInTab: async () => ({ success: false, error: 'Tab API not available' }),
+            reloadTab: async () => ({ success: false, error: 'Tab API not available' }),
+            closeOtherTabs: async () => ({ success: false, error: 'Tab API not available' }),
+            closeTabsToRight: async () => ({ success: false, error: 'Tab API not available' }),
+            duplicateTab: async () => ({ success: false, error: 'Tab API not available' }),
+            pinTab: async () => ({ success: false, error: 'Tab API not available' }),
+            unpinTab: async () => ({ success: false, error: 'Tab API not available' }),
+            muteTab: async () => ({ success: false, error: 'Tab API not available' }),
+            unmuteTab: async () => ({ success: false, error: 'Tab API not available' }),
+            // Event listeners
             onUrlChanged: () => () => {},
             onHistoryUpdated: () => () => {},
             onTorStatusChanged: () => () => {},
@@ -229,7 +411,12 @@ const TorBrowser = (() => {
             onPageTitleChanged: () => () => {},
             onSecurityLevelChanged: () => () => {},
             onTorReady: () => () => {},
-            onBootstrapProgress: () => () => {}
+            onBootstrapProgress: () => () => {},
+            // Tab events
+            onTabCreated: () => () => {},
+            onTabClosed: () => () => {},
+            onTabSwitched: () => () => {},
+            onTabUpdated: () => () => {}
         };
     }
 
@@ -285,6 +472,20 @@ const TorBrowser = (() => {
     }
 
     /**
+     * Update navigation buttons based on active tab
+     */
+    function updateNavigationButtons() {
+        const activeTab = state.tabs.get(state.activeTabId);
+        if (activeTab && elements.backBtn && elements.forwardBtn) {
+            elements.backBtn.disabled = !activeTab.canGoBack;
+            elements.forwardBtn.disabled = !activeTab.canGoForward;
+
+            elements.backBtn.style.opacity = activeTab.canGoBack ? '1' : '0.4';
+            elements.forwardBtn.style.opacity = activeTab.canGoForward ? '1' : '0.4';
+        }
+    }
+
+    /**
      * Debounce function to prevent rapid repeated calls
      */
     function debounce(func, wait) {
@@ -299,6 +500,350 @@ const TorBrowser = (() => {
         };
     }
 
+    // ==================== TAB MANAGEMENT ====================
+
+    /**
+     * Create tab element in the UI
+     */
+    function createTabElement(tab) {
+        const tabEl = document.createElement('div');
+        tabEl.className = 'tab';
+        tabEl.dataset.tabId = tab.id;
+
+        if (tab.id === state.activeTabId) {
+            tabEl.classList.add('active');
+        }
+
+        if (tab.pinned) {
+            tabEl.classList.add('pinned');
+        }
+
+        if (tab.loading) {
+            tabEl.classList.add('loading');
+        }
+
+        if (tab.muted) {
+            tabEl.classList.add('muted');
+        }
+
+        tabEl.innerHTML = `
+            <div class="tab-drag-handle">⋮</div>
+            <div class="tab-content">
+                <div class="tab-favicon">
+                    ${tab.favicon ? `<img src="${tab.favicon}" alt="">` : '🌐'}
+                </div>
+                <div class="tab-title">${escapeHtml(tab.title || 'New Tab')}</div>
+                ${tab.muted ?
+            '<div class="tab-audio-indicator">🔇</div>' :
+            (tab.audioPlaying ? '<div class="tab-audio-indicator">🔊</div>' : '')
+        }
+                <button class="tab-close" title="Close tab">×</button>
+            </div>
+        `;
+
+        // Add event listeners
+        tabEl.addEventListener('click', (e) => {
+            if (!e.target.closest('.tab-close')) {
+                switchToTab(tab.id);
+            }
+        });
+
+        tabEl.querySelector('.tab-close').addEventListener('click', (e) => {
+            e.stopPropagation();
+            closeTab(tab.id);
+        });
+
+        // Context menu
+        tabEl.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            showTabContextMenu(e, tab.id);
+        });
+
+        if (elements.tabBar) {
+            elements.tabBar.appendChild(tabEl);
+        }
+        return tabEl;
+    }
+
+    /**
+     * Switch to a specific tab
+     */
+    async function switchToTab(tabId) {
+        if (!state.electronAPI) return;
+
+        const response = await state.electronAPI.switchTab(tabId);
+        if (response.success) {
+            state.activeTabId = tabId;
+            updateActiveTab();
+
+            // Update URL bar
+            const tab = state.tabs.get(tabId);
+            if (tab && elements.urlBar) {
+                elements.urlBar.value = tab.url;
+            }
+
+            // Update navigation buttons
+            updateNavigationButtons();
+        }
+    }
+
+    /**
+     * Close a tab
+     */
+    async function closeTab(tabId) {
+        console.log(`🔍 Attempting to close tab ${tabId}`);
+
+        if (!state.electronAPI) return;
+
+        if (!state.tabs.has(tabId)) {
+            console.error(`❌ Tab ${tabId} not found in tabs map`);
+            console.log(`Available tabs: ${Array.from(this.tabs.keys()).join(', ')}`);
+            return false;
+        }
+
+        const response = await state.electronAPI.closeTab(tabId);
+        if (response.success) {
+            // Remove tab element
+            const tabEl = elements.tabBar?.querySelector(`[data-tab-id="${tabId}"]`);
+            if (tabEl) {
+                tabEl.remove();
+            }
+
+            // Remove from map
+            state.tabs.delete(tabId);
+
+            // If this was the active tab and there's a new active tab
+            if (response.newActiveTabId) {
+                state.activeTabId = response.newActiveTabId;
+                updateActiveTab();
+
+                // Update URL bar
+                const newActiveTab = state.tabs.get(state.activeTabId);
+                if (newActiveTab && elements.urlBar) {
+                    elements.urlBar.value = newActiveTab.url;
+                }
+            }
+            return true
+        }
+        return false
+    }
+
+    /**
+     * Update active tab styling
+     */
+    function updateActiveTab() {
+        if (!elements.tabBar) return;
+
+        // Remove active class from all tabs
+        elements.tabBar.querySelectorAll('.tab').forEach(tabEl => {
+            tabEl.classList.remove('active');
+        });
+
+        // Add active class to current tab
+        const activeTabEl = elements.tabBar.querySelector(`[data-tab-id="${state.activeTabId}"]`);
+        if (activeTabEl) {
+            activeTabEl.classList.add('active');
+        }
+    }
+
+    /**
+     * Show tab context menu
+     */
+    function showTabContextMenu(e, tabId) {
+        // Create context menu
+        const menu = document.createElement('div');
+        menu.className = 'tab-context-menu';
+        menu.style.left = e.pageX + 'px';
+        menu.style.top = e.pageY + 'px';
+
+        const tab = state.tabs.get(tabId);
+
+        menu.innerHTML = `
+            <div class="tab-context-item" data-action="close">
+                <span class="tab-context-icon">×</span>
+                Close Tab
+            </div>
+            <div class="tab-context-item" data-action="close-other">
+                <span class="tab-context-icon">🗙</span>
+                Close Other Tabs
+            </div>
+            <div class="tab-context-item" data-action="close-right">
+                <span class="tab-context-icon">→</span>
+                Close Tabs to the Right
+            </div>
+            <div class="tab-context-divider"></div>
+            <div class="tab-context-item" data-action="duplicate">
+                <span class="tab-context-icon">⎘</span>
+                Duplicate Tab
+            </div>
+            <div class="tab-context-divider"></div>
+            <div class="tab-context-item" data-action="${tab?.pinned ? 'unpin' : 'pin'}">
+                <span class="tab-context-icon">📌</span>
+                ${tab?.pinned ? 'Unpin Tab' : 'Pin Tab'}
+            </div>
+            <div class="tab-context-item" data-action="${tab?.muted ? 'unmute' : 'mute'}">
+                <span class="tab-context-icon">${tab?.muted ? '🔊' : '🔇'}</span>
+                ${tab?.muted ? 'Unmute Tab' : 'Mute Tab'}
+            </div>
+        `;
+
+        document.body.appendChild(menu);
+
+        // Handle menu item clicks
+        menu.querySelectorAll('.tab-context-item').forEach(item => {
+            item.addEventListener('click', async () => {
+                const action = item.dataset.action;
+
+                switch (action) {
+                    case 'close':
+                        await closeTab(tabId);
+                        break;
+                    case 'close-other':
+                        await state.electronAPI.closeOtherTabs(tabId);
+                        break;
+                    case 'close-right':
+                        await state.electronAPI.closeTabsToRight(tabId);
+                        break;
+                    case 'duplicate':
+                        await state.electronAPI.duplicateTab(tabId);
+                        break;
+                    case 'pin':
+                        await state.electronAPI.pinTab(tabId);
+                        break;
+                    case 'unpin':
+                        await state.electronAPI.unpinTab(tabId);
+                        break;
+                    case 'mute':
+                        await state.electronAPI.muteTab(tabId);
+                        break;
+                    case 'unmute':
+                        await state.electronAPI.unmuteTab(tabId);
+                        break;
+                }
+
+                menu.remove();
+            });
+        });
+
+        // Close menu when clicking outside
+        const closeMenu = (event) => {
+            if (!menu.contains(event.target)) {
+                menu.remove();
+                document.removeEventListener('click', closeMenu);
+            }
+        };
+
+        setTimeout(() => {
+            document.addEventListener('click', closeMenu);
+        }, 10);
+    }
+
+    /**
+     * Setup tab event listeners
+     */
+    function setupTabListeners() {
+        // New tab button with debounce
+        if (elements.newTabBtn) {
+            // Use a proper debounce mechanism
+            const debouncedCreateTab = debounce(async () => {
+                if (!state.electronAPI) return;
+
+                try {
+                    const response = await state.electronAPI.createTab({
+                        url: 'https://duckduckgo.com',
+                        active: true
+                    });
+
+                    if (response.success) {
+                        // Check if we already have this tab (prevent duplicates in UI)
+                        if (!state.tabs.has(response.tabId)) {
+                            state.tabs.set(response.tabId, response.tab);
+                            createTabElement(response.tab);
+                            state.activeTabId = response.tabId;
+                            updateActiveTab();
+
+                            // Update URL bar
+                            if (elements.urlBar) {
+                                elements.urlBar.value = response.tab.url;
+                            }
+                        } else {
+                            console.warn('Duplicate tab ID received, ignoring:', response.tabId);
+                        }
+                    } else {
+                        showNotification(`Failed to create tab: ${response.error}`, 'error');
+                    }
+                } catch (error) {
+                    console.error('Error creating tab:', error);
+                    showNotification(`Error creating tab: ${error.message}`, 'error');
+                }
+            }, 300); // 300ms debounce
+
+            elements.newTabBtn.addEventListener('click', () => {
+                debouncedCreateTab();
+            });
+        }
+
+
+        // Navigation buttons with tab support
+        if (elements.backBtn) {
+            elements.backBtn.addEventListener('click', async () => {
+                if (state.activeTabId && state.electronAPI) {
+                    await state.electronAPI.goBackInTab(state.activeTabId);
+                } else if (state.electronAPI) {
+                    await state.electronAPI.goBack();
+                }
+            });
+        }
+
+        if (elements.forwardBtn) {
+            elements.forwardBtn.addEventListener('click', async () => {
+                if (state.activeTabId && state.electronAPI) {
+                    await state.electronAPI.goForwardInTab(state.activeTabId);
+                } else if (state.electronAPI) {
+                    await state.electronAPI.goForward();
+                }
+            });
+        }
+
+        if (elements.reloadBtn) {
+            elements.reloadBtn.addEventListener('click', async () => {
+                if (state.activeTabId && state.electronAPI) {
+                    await state.electronAPI.reloadTab(state.activeTabId);
+                } else if (state.electronAPI) {
+                    await state.electronAPI.reload();
+                }
+            });
+        }
+    }
+
+    /**
+     * Initialize tabs from main process
+     */
+    async function initializeTabs() {
+        if (!state.electronAPI) return;
+
+        try {
+            const response = await state.electronAPI.getAllTabs();
+            if (response.success) {
+                response.tabs.forEach(tab => {
+                    state.tabs.set(tab.id, tab);
+                    createTabElement(tab);
+                });
+
+                state.activeTabId = response.activeTabId;
+                updateActiveTab();
+
+                // Update URL bar with active tab's URL
+                const activeTab = state.tabs.get(state.activeTabId);
+                if (activeTab && elements.urlBar) {
+                    elements.urlBar.value = activeTab.url;
+                }
+            }
+        } catch (error) {
+            console.error('Error initializing tabs:', error);
+        }
+    }
+
     // ==================== TOR MANAGEMENT ====================
 
     /**
@@ -306,6 +851,11 @@ const TorBrowser = (() => {
      */
     async function startTorDaemon() {
         console.log('🔄 Starting Tor daemon...');
+
+        if (!state.electronAPI) {
+            showNotification('Electron API not available', 'error');
+            return;
+        }
 
         const originalText = elements.status?.innerHTML || 'Disconnected';
         if (elements.status) {
@@ -320,10 +870,6 @@ const TorBrowser = (() => {
         }
 
         try {
-            if (!state.electronAPI) {
-                throw new Error('Electron API not available');
-            }
-
             const result = await state.electronAPI.startTor();
 
             if (result.success) {
@@ -365,6 +911,11 @@ const TorBrowser = (() => {
     async function stopTorDaemon() {
         console.log('🛑 Stopping Tor daemon...');
 
+        if (!state.electronAPI) {
+            showNotification('Electron API not available', 'error');
+            return;
+        }
+
         const originalText = elements.status?.textContent || 'Connected';
         if (elements.status) {
             elements.status.innerHTML = 'Stopping Tor<span class="loading-dots"></span>';
@@ -378,10 +929,6 @@ const TorBrowser = (() => {
         }
 
         try {
-            if (!state.electronAPI) {
-                throw new Error('Electron API not available');
-            }
-
             const result = await state.electronAPI.stopTor();
 
             if (result.success) {
@@ -423,6 +970,11 @@ const TorBrowser = (() => {
     async function requestNewIdentity() {
         console.log('🆔 Requesting new Tor identity...');
 
+        if (!state.electronAPI) {
+            showNotification('Electron API not available', 'error');
+            return;
+        }
+
         if (!state.torRunning) {
             showNotification('Tor is not running. Start Tor first.', 'error');
             return;
@@ -435,10 +987,6 @@ const TorBrowser = (() => {
         }
 
         try {
-            if (!state.electronAPI) {
-                throw new Error('Electron API not available');
-            }
-
             const result = await state.electronAPI.newIdentity();
 
             if (result.success) {
@@ -499,12 +1047,6 @@ const TorBrowser = (() => {
 
     // ==================== SECURITY MANAGEMENT ====================
 
-    /**
-     * Set security level
-     */
-    /**
-     * Set security level
-     */
     /**
      * Set security level
      */
@@ -630,11 +1172,12 @@ const TorBrowser = (() => {
     async function clearCache() {
         console.log('🗑️ Clearing cache...');
 
-        try {
-            if (!state.electronAPI) {
-                throw new Error('Electron API not available');
-            }
+        if (!state.electronAPI) {
+            showNotification('Electron API not available', 'error');
+            return;
+        }
 
+        try {
             const result = await state.electronAPI.clearCache();
 
             if (result.success) {
@@ -654,11 +1197,12 @@ const TorBrowser = (() => {
     async function clearCookies() {
         console.log('🍪 Clearing cookies...');
 
-        try {
-            if (!state.electronAPI) {
-                throw new Error('Electron API not available');
-            }
+        if (!state.electronAPI) {
+            showNotification('Electron API not available', 'error');
+            return;
+        }
 
+        try {
             const result = await state.electronAPI.clearCookies();
 
             if (result.success) {
@@ -944,8 +1488,6 @@ const TorBrowser = (() => {
                     elements.dashboardBtn.style.opacity = '';
                     elements.dashboardBtn.style.cursor = '';
                 }
-
-
             });
         }
 
@@ -1072,6 +1614,10 @@ const TorBrowser = (() => {
                 } catch (error) {
                     console.error('Error getting initial circuit info:', error);
                 }
+                // Show notification if not already connected
+                if (elements.status && !elements.status.classList.contains('connected')) {
+                    showNotification('Tor connected automatically', 'success');
+                }
             } else if (torStatus.running) {
                 state.torRunning = true;
                 if (elements.status) {
@@ -1115,55 +1661,6 @@ const TorBrowser = (() => {
     // ==================== EVENT LISTENERS ====================
 
     /**
-     * Setup URL bar event listeners
-     */
-    function setupUrlBarListeners() {
-        if (!elements.urlBar || !state.electronAPI) return;
-
-        elements.urlBar.addEventListener('keypress', async (e) => {
-            if (e.key === 'Enter') {
-                const url = elements.urlBar.value.trim();
-                if (!url) return;
-
-                // Handle .onion sites
-                if (url.includes('.onion') && !state.torRunning) {
-                    const startTor = confirm('This is a .onion site. Tor is not running. Start Tor?');
-                    if (!startTor) return;
-                    await startTorDaemon();
-                }
-
-                try {
-                    const result = await state.electronAPI.loadUrl(url);
-                    if (result.success) {
-                        elements.urlBar.value = result.url;
-                    } else {
-                        showNotification('Failed to load: ' + result.error, 'error');
-                    }
-                } catch (error) {
-                    showNotification('Error loading URL: ' + error.message, 'error');
-                }
-            }
-        });
-    }
-
-    /**
-     * Setup navigation event listeners
-     */
-    function setupNavigationListeners() {
-        if (!state.electronAPI) return;
-
-        if (elements.backBtn) {
-            elements.backBtn.addEventListener('click', () => state.electronAPI.goBack());
-        }
-        if (elements.forwardBtn) {
-            elements.forwardBtn.addEventListener('click', () => state.electronAPI.goForward());
-        }
-        if (elements.reloadBtn) {
-            elements.reloadBtn.addEventListener('click', () => state.electronAPI.reload());
-        }
-    }
-
-    /**
      * Setup window control listeners
      */
     function setupWindowControlListeners() {
@@ -1196,7 +1693,7 @@ const TorBrowser = (() => {
             }
         });
 
-        // History updated
+        // History updated (for non-tab mode)
         state.electronAPI.onHistoryUpdated((historyState) => {
             updateNavButtons(historyState.canGoBack, historyState.canGoForward);
         });
@@ -1335,6 +1832,119 @@ const TorBrowser = (() => {
             updatePreviousState();
         });
 
+        // ==================== TAB EVENT HANDLERS ====================
+
+        // Tab created
+        state.electronAPI.onTabCreated((tabData) => {
+            if (!state.tabs.has(tabData.id)) {
+                state.tabs.set(tabData.id, tabData);
+                createTabElement(tabData);
+            }
+        });
+
+        // Tab closed
+        state.electronAPI.onTabClosed((data) => {
+            const tabEl = elements.tabBar?.querySelector(`[data-tab-id="${data.tabId}"]`);
+            if (tabEl) {
+                tabEl.remove();
+            }
+
+            state.tabs.delete(data.tabId);
+
+            if (data.newActiveTabId) {
+                state.activeTabId = data.newActiveTabId;
+                updateActiveTab();
+                updateNavigationButtons();
+
+                // Update URL bar
+                const newActiveTab = state.tabs.get(state.activeTabId);
+                if (newActiveTab && elements.urlBar) {
+                    elements.urlBar.value = newActiveTab.url;
+                }
+            }
+        });
+
+        // Tab switched
+        state.electronAPI.onTabSwitched((data) => {
+            state.activeTabId = data.activeTabId;
+            updateActiveTab();
+
+            // Update URL bar with active tab's URL
+            const tab = state.tabs.get(data.activeTabId);
+            if (tab && elements.urlBar) {
+                elements.urlBar.value = tab.url;
+            }
+
+            updateNavigationButtons();
+        });
+
+        // Tab updated
+        state.electronAPI.onTabUpdated((tabData) => {
+            const tab = state.tabs.get(tabData.id);
+            if (tab) {
+                // Update tab data
+                Object.assign(tab, tabData);
+
+                // Update tab element
+                const tabEl = elements.tabBar?.querySelector(`[data-tab-id="${tabData.id}"]`);
+                if (tabEl) {
+                    // Update loading state
+                    if (tabData.loading !== undefined) {
+                        tabData.loading ?
+                            tabEl.classList.add('loading') :
+                            tabEl.classList.remove('loading');
+                    }
+
+                    // Update title
+                    if (tabData.title !== undefined) {
+                        const titleEl = tabEl.querySelector('.tab-title');
+                        if (titleEl) {
+                            titleEl.textContent = escapeHtml(tabData.title || 'New Tab');
+                        }
+                    }
+
+                    // Update favicon
+                    if (tabData.favicon !== undefined) {
+                        const faviconEl = tabEl.querySelector('.tab-favicon');
+                        if (faviconEl) {
+                            faviconEl.innerHTML = tabData.favicon ?
+                                `<img src="${tabData.favicon}" alt="">` : '🌐';
+                        }
+                    }
+
+                    // Update mute state
+                    if (tabData.muted !== undefined) {
+                        tabData.muted ?
+                            tabEl.classList.add('muted') :
+                            tabEl.classList.remove('muted');
+                    }
+
+                    // Update navigation buttons if this is the active tab
+                    if (tabData.id === state.activeTabId) {
+                        if (tabData.canGoBack !== undefined || tabData.canGoForward !== undefined) {
+                            updateNavigationButtons();
+                        }
+
+                        // Update URL bar if URL changed
+                        if (tabData.url !== undefined && elements.urlBar) {
+                            elements.urlBar.value = tabData.url;
+                        }
+                    }
+                }
+            }
+        });
+
+        // Tab error handler
+        state.electronAPI.onTabError((errorData) => {
+            console.error('Tab error:', errorData);
+
+            if (errorData.isOnionSite) {
+                showNotification('Failed to load .onion site. Make sure Tor is running and connected.', 'error');
+            } else {
+                showNotification(`Failed to load: ${errorData.error}`, 'error');
+            }
+        });
+
         console.log('✅ Electron event handlers setup complete');
     }
 
@@ -1356,7 +1966,11 @@ const TorBrowser = (() => {
             if ((e.ctrlKey || e.metaKey) && e.key === 'r') {
                 e.preventDefault();
                 if (state.electronAPI) {
-                    state.electronAPI.reload();
+                    if (state.activeTabId) {
+                        state.electronAPI.reloadTab(state.activeTabId);
+                    } else {
+                        state.electronAPI.reload();
+                    }
                 }
             }
 
@@ -1364,7 +1978,11 @@ const TorBrowser = (() => {
             if (e.key === 'F5') {
                 e.preventDefault();
                 if (state.electronAPI) {
-                    state.electronAPI.reload();
+                    if (state.activeTabId) {
+                        state.electronAPI.reloadTab(state.activeTabId);
+                    } else {
+                        state.electronAPI.reload();
+                    }
                 }
             }
 
@@ -1373,18 +1991,44 @@ const TorBrowser = (() => {
                 if (e.key === 'ArrowLeft') {
                     e.preventDefault();
                     if (state.electronAPI) {
-                        state.electronAPI.goBack();
+                        if (state.activeTabId) {
+                            state.electronAPI.goBackInTab(state.activeTabId);
+                        } else {
+                            state.electronAPI.goBack();
+                        }
                     }
                 } else if (e.key === 'ArrowRight') {
                     e.preventDefault();
                     if (state.electronAPI) {
-                        state.electronAPI.goForward();
+                        if (state.activeTabId) {
+                            state.electronAPI.goForwardInTab(state.activeTabId);
+                        } else {
+                            state.electronAPI.goForward();
+                        }
                     }
                 }
             }
 
-            // Ctrl/Cmd + T for new identity
+            // Ctrl/Cmd + T for new tab
             if ((e.ctrlKey || e.metaKey) && e.key === 't') {
+                e.preventDefault();
+
+                if (elements.newTabBtn && !elements.newTabBtn.disabled) {
+                    // Trigger the debounced handler
+                    elements.newTabBtn.click();
+                }
+            }
+
+            // Ctrl/Cmd + W to close tab
+            if ((e.ctrlKey || e.metaKey) && e.key === 'w') {
+                e.preventDefault();
+                if (state.activeTabId && state.electronAPI) {
+                    closeTab(state.activeTabId);
+                }
+            }
+
+            // Ctrl/Cmd + Shift + T for new identity
+            if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 't') {
                 e.preventDefault();
                 if (state.torRunning && state.electronAPI) {
                     requestNewIdentity();
@@ -1431,9 +2075,12 @@ const TorBrowser = (() => {
                 elements.status.classList.remove('connected');
             }
 
-            // Get initial history state
+            // Initialize tabs
+            await initializeTabs();
+
+            // Get initial history state (for non-tab mode)
             try {
-                if (state.electronAPI) {
+                if (state.electronAPI && !state.activeTabId) {
                     const historyState = await state.electronAPI.getHistoryState();
                     updateNavButtons(historyState.canGoBack, historyState.canGoForward);
                 }
@@ -1450,7 +2097,7 @@ const TorBrowser = (() => {
 
             // Setup all event listeners
             setupUrlBarListeners();
-            setupNavigationListeners();
+            setupTabListeners();
             setupWindowControlListeners();
             setupDashboardListeners();
             setupElectronEventHandlers();
@@ -1475,6 +2122,12 @@ const TorBrowser = (() => {
         clearCache,
         clearCookies,
         showNotification,
+        // Tab methods
+        switchToTab,
+        closeTab,
+        createTabElement,
+        updateActiveTab,
+        updateNavigationButtons,
 
         // State getters (for debugging)
         getState: () => ({ ...state }),

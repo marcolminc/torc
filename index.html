@@ -790,16 +790,425 @@
             outline: 2px solid rgba(124, 58, 237, 0.5);
             outline-offset: 2px;
         }
+
+        /* ==================== TAB BAR STYLES ==================== */
+
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: #16213e;
+            padding: 0;
+            border-bottom: 2px solid #7c3aed;
+            height: 50px;
+            -webkit-app-region: drag;
+            position: relative;
+            z-index: 1000;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            padding: 0 15px;
+            min-width: 200px;
+            -webkit-app-region: drag;
+        }
+
+        .tab-bar-container {
+            display: flex;
+            align-items: center;
+            flex: 1;
+            min-width: 0;
+            height: 100%;
+            background: rgba(15, 52, 96, 0.8);
+            -webkit-app-region: no-drag;
+            position: relative;
+        }
+
+        .tab-bar {
+            display: flex;
+            align-items: center;
+            flex: 1;
+            min-width: 0;
+            height: 100%;
+            overflow-x: auto;
+            overflow-y: hidden;
+            scrollbar-width: thin;
+            scrollbar-color: #7c3aed transparent;
+            padding: 0 4px;
+            gap: 2px;
+        }
+
+        .tab-bar::-webkit-scrollbar {
+            height: 3px;
+        }
+
+        .tab-bar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .tab-bar::-webkit-scrollbar-thumb {
+            background: #7c3aed;
+            border-radius: 2px;
+        }
+
+        .tab {
+            position: relative;
+            display: flex;
+            align-items: center;
+            min-width: 120px;
+            max-width: 240px;
+            height: 34px;
+            background: rgba(26, 26, 46, 0.6);
+            border: 1px solid rgba(124, 58, 237, 0.3);
+            border-radius: 6px 6px 0 0;
+            padding: 0 10px;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+            margin-top: 8px;
+            -webkit-app-region: no-drag;
+        }
+
+        .tab:hover {
+            background: rgba(124, 58, 237, 0.1);
+            border-color: rgba(124, 58, 237, 0.5);
+        }
+
+        .tab.active {
+            background: rgba(124, 58, 237, 0.15);
+            border-color: #7c3aed;
+            border-bottom-color: transparent;
+            height: 40px;
+            margin-top: 4px;
+            box-shadow: 0 -2px 10px rgba(124, 58, 237, 0.2);
+            z-index: 2;
+        }
+
+        .tab.pinned {
+            min-width: 40px;
+            max-width: 40px;
+            padding: 0 8px;
+        }
+
+        .tab.pinned .tab-content {
+            justify-content: center;
+        }
+
+        .tab.pinned .tab-favicon {
+            margin-right: 0;
+        }
+
+        .tab.pinned .tab-title,
+        .tab.pinned .tab-close {
+            display: none;
+        }
+
+        .tab-content {
+            display: flex;
+            align-items: center;
+            flex: 1;
+            min-width: 0;
+            gap: 6px;
+        }
+
+        .tab-favicon {
+            width: 16px;
+            height: 16px;
+            flex-shrink: 0;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .tab-favicon img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .tab-title {
+            flex: 1;
+            font-size: 12px;
+            color: #eee;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            min-width: 0;
+        }
+
+        .tab.loading .tab-title {
+            color: #a78bfa;
+            font-style: italic;
+        }
+
+        .tab-audio-indicator {
+            width: 16px;
+            height: 16px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            color: #a78bfa;
+        }
+
+        .tab.muted .tab-audio-indicator {
+            color: #ef4444;
+        }
+
+        .tab-close {
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: transparent;
+            border: none;
+            border-radius: 3px;
+            color: #9ca3af;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.2s;
+            opacity: 0;
+            margin-left: 4px;
+        }
+
+        .tab:hover .tab-close,
+        .tab.active .tab-close {
+            opacity: 1;
+        }
+
+        .tab-close:hover {
+            background: rgba(239, 68, 68, 0.2);
+            color: #ef4444;
+        }
+
+        .tab-drag-handle {
+            position: absolute;
+            left: 2px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 12px;
+            height: 12px;
+            cursor: grab;
+            opacity: 0;
+            transition: opacity 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: rgba(156, 163, 175, 0.5);
+            font-size: 10px;
+        }
+
+        .tab:hover .tab-drag-handle {
+            opacity: 0.5;
+        }
+
+        .tab-drag-handle:hover {
+            opacity: 1 !important;
+            color: #a78bfa;
+        }
+
+        .new-tab-btn {
+            width: 34px;
+            height: 34px;
+            background: rgba(124, 58, 237, 0.1);
+            border: 1px solid rgba(124, 58, 237, 0.3);
+            border-radius: 6px;
+            color: #a78bfa;
+            cursor: pointer;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            margin: 0 8px;
+            flex-shrink: 0;
+            -webkit-app-region: no-drag;
+        }
+
+        .new-tab-btn:hover {
+            background: rgba(124, 58, 237, 0.2);
+            border-color: #7c3aed;
+            color: #7c3aed;
+        }
+
+        .tab-bar-overflow {
+            display: flex;
+            align-items: center;
+            padding: 0 8px;
+            flex-shrink: 0;
+        }
+
+        .tab-overflow-btn {
+            width: 30px;
+            height: 30px;
+            background: transparent;
+            border: 1px solid rgba(124, 58, 237, 0.3);
+            border-radius: 4px;
+            color: #a78bfa;
+            cursor: pointer;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            -webkit-app-region: no-drag;
+        }
+
+        .tab-overflow-btn:hover {
+            background: rgba(124, 58, 237, 0.1);
+            border-color: #7c3aed;
+        }
+
+        /* Tab context menu */
+        .tab-context-menu {
+            position: fixed;
+            background: #16213e;
+            border: 1px solid #7c3aed;
+            border-radius: 6px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            z-index: 10000;
+            min-width: 200px;
+            display: none;
+            animation: fadeIn 0.15s ease;
+        }
+
+        .tab-context-menu.show {
+            display: block;
+        }
+
+        .tab-context-item {
+            display: flex;
+            align-items: center;
+            padding: 8px 12px;
+            color: #eee;
+            cursor: pointer;
+            font-size: 13px;
+            transition: background 0.2s;
+            gap: 8px;
+        }
+
+        .tab-context-item:hover {
+            background: rgba(124, 58, 237, 0.1);
+        }
+
+        .tab-context-item.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .tab-context-divider {
+            height: 1px;
+            background: rgba(124, 58, 237, 0.3);
+            margin: 4px 0;
+        }
+
+        .tab-context-icon {
+            font-size: 14px;
+            width: 16px;
+            text-align: center;
+        }
+
+        /* Tab overflow dropdown */
+        .tab-overflow-dropdown {
+            position: absolute;
+            top: 100%;
+            right: 8px;
+            background: #16213e;
+            border: 1px solid #7c3aed;
+            border-radius: 6px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            z-index: 10000;
+            min-width: 250px;
+            max-height: 400px;
+            overflow-y: auto;
+            display: none;
+        }
+
+        .tab-overflow-dropdown.show {
+            display: block;
+        }
+
+        .overflow-tab-item {
+            display: flex;
+            align-items: center;
+            padding: 8px 12px;
+            cursor: pointer;
+            transition: background 0.2s;
+            gap: 8px;
+        }
+
+        .overflow-tab-item:hover {
+            background: rgba(124, 58, 237, 0.1);
+        }
+
+        .overflow-tab-item.active {
+            background: rgba(124, 58, 237, 0.15);
+        }
+
+        .overflow-tab-favicon {
+            width: 16px;
+            height: 16px;
+            flex-shrink: 0;
+            font-size: 14px;
+        }
+
+        .overflow-tab-title {
+            flex: 1;
+            font-size: 13px;
+            color: #eee;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .overflow-tab-url {
+            font-size: 11px;
+            color: #9ca3af;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-top: 2px;
+        }
+
+        /* Adjust navigation bar position */
+        .nav-bar {
+            background: #0f3460;
+            padding: 10px 15px;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            min-width: 0;
+            height: 60px;
+            margin-top: 0;
+        }
     </style>
 </head>
 <body>
+<!-- Replace the entire header section with this: -->
 <div class="header">
-    <div style="display: flex; align-items: center; gap: 15px;">
+    <div class="header-left">
         <div class="logo">
             <div class="onion-icon">🧅</div>
             torc
         </div>
         <div class="status" id="status">Disconnected</div>
+    </div>
+
+    <div class="tab-bar-container" id="tabBarContainer">
+        <div class="tab-bar" id="tabBar">
+            <!-- Tabs will be dynamically inserted here -->
+        </div>
+        <div class="tab-bar-overflow">
+            <button class="tab-overflow-btn" id="tabOverflowBtn" title="More tabs">⋯</button>
+        </div>
+        <button class="new-tab-btn" id="newTabBtn" title="New Tab">+</button>
     </div>
 
     <div class="window-controls">
@@ -941,7 +1350,6 @@
         </div>
     </div>
 </div>
-
 <script src="renderer.js"></script>
 </body>
 </html>
