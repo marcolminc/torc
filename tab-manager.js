@@ -16,13 +16,13 @@ class TabManager {
         this.lastTabCreationTime = 0;
         this.pendingTabCreations = new Set();
 
-        console.log('📁 TabManager initialized');
+        console.log('TabManager initialized');
     }
 
     async createTab(options = {}) {
         const now = Date.now()
         if (this.isCreatingTab || (now - this.lastTabCreationTime < 200)) {
-            console.warn('⏳ Tab creation throttled in TabManager');
+            console.warn('Tab creation throttled in TabManager');
             // Return existing active tab ID if available
             return this.activeTabId || null;
         }
@@ -32,7 +32,7 @@ class TabManager {
         if (activeTab &&
             activeTab.url === (options.url || 'https://duckduckgo.com') &&
             options.active !== false) {
-            console.log('📝 Requested tab is same as active tab, returning active tab');
+            console.log('Requested tab is same as active tab, returning active tab');
             return this.activeTabId;
         }
 
@@ -60,7 +60,7 @@ class TabManager {
 
             // Check if we already have this tab (shouldn't happen with UUID, but just in case)
             if (this.tabs.has(tabId)) {
-                console.warn(`⚠️ Tab ${tabId} already exists (unlikely with UUID)`);
+                console.warn(`Tab ${tabId} already exists (unlikely with UUID)`);
                 return tabId;
             }
 
@@ -102,7 +102,7 @@ class TabManager {
 
     switchToTab(tabId) {
         if (!this.tabs.has(tabId)) {
-            console.error(`❌ Tab ${tabId} not found`);
+            console.error(`Tab ${tabId} not found`);
             return false;
         }
 
@@ -126,7 +126,7 @@ class TabManager {
         // Ensure Tor proxy is configured for this tab
         this.configureTorProxyForTab(tabId).then(success => {
             if (!success) {
-                console.warn(`⚠️ Tor proxy may not be configured for active tab ${tabId}`);
+                console.warn(`Tor proxy may not be configured for active tab ${tabId}`);
             }
         });
 
@@ -139,12 +139,12 @@ class TabManager {
             });
         }
 
-        console.log(`↔️ Switched to tab ${tabId}`);
+        console.log(`Switched to tab ${tabId}`);
         return true;
     }
 
     createBrowserViewForTab(tab) {
-        console.log(`🔧 Creating BrowserView for tab ${tab.id} with partition: ${tab.partition}`);
+        console.log(`Creating BrowserView for tab ${tab.id} with partition: ${tab.partition}`);
 
         const browserView = new BrowserView({
             webPreferences: {
@@ -163,9 +163,9 @@ class TabManager {
         // IMPORTANT: Set up Tor proxy for this tab's session
         this.configureTorProxyForTab(tab.id).then(success => {
             if (success) {
-                console.log(`✅ Tor proxy configured for tab ${tab.id}`);
+                console.log(`Tor proxy configured for tab ${tab.id}`);
             } else {
-                console.warn(`⚠️ Could not configure Tor proxy for tab ${tab.id}`);
+                console.warn(`Could not configure Tor proxy for tab ${tab.id}`);
             }
         });
 
@@ -182,15 +182,15 @@ class TabManager {
             }
 
             browserView.webContents.loadURL(loadUrl).catch(err => {
-                console.error(`❌ Failed to load ${loadUrl}:`, err);
+                console.error(`Failed to load ${loadUrl}:`, err);
 
                 // If failed, try loading DuckDuckGo with search
                 const searchQuery = encodeURIComponent(tab.url);
                 const searchUrl = `https://duckduckgo.com/?q=${searchQuery}`;
-                console.log(`🔄 Falling back to search: ${searchUrl}`);
+                console.log(`Falling back to search: ${searchUrl}`);
 
                 browserView.webContents.loadURL(searchUrl).catch(fallbackErr => {
-                    console.error(`❌ Failed to load fallback:`, fallbackErr);
+                    console.error(`Failed to load fallback:`, fallbackErr);
                 });
             });
         }
@@ -202,7 +202,7 @@ class TabManager {
     async configureTorProxyForTab(tabId) {
         const tab = this.getTab(tabId);
         if (!tab || !tab.browserView) {
-            console.warn(`⚠️ Cannot configure proxy for tab ${tabId}: tab not found`);
+            console.warn(`Cannot configure proxy for tab ${tabId}: tab not found`);
             return false;
         }
 
@@ -211,12 +211,12 @@ class TabManager {
 
             // Check if Tor is available
             if (!torManager || !torManager.isReady()) {
-                console.warn(`⚠️ Tor not available for tab ${tabId}`);
+                console.warn(`Tor not available for tab ${tabId}`);
                 return false;
             }
 
             const proxyUrl = torManager.getProxyUrl();
-            console.log(`🔧 Setting Tor proxy for tab ${tabId}: ${proxyUrl}`);
+            console.log(`Setting Tor proxy for tab ${tabId}: ${proxyUrl}`);
 
             await session.setProxy({
                 proxyRules: proxyUrl,
@@ -225,11 +225,11 @@ class TabManager {
 
             // Verify proxy is set
             const currentProxy = await session.resolveProxy('https://check.torproject.org');
-            console.log(`📊 Tab ${tabId} proxy settings: ${currentProxy}`);
+            console.log(`Tab ${tabId} proxy settings: ${currentProxy}`);
 
             return true;
         } catch (error) {
-            console.error(`❌ Failed to configure proxy for tab ${tabId}:`, error);
+            console.error(`Failed to configure proxy for tab ${tabId}:`, error);
             return false;
         }
     }
@@ -296,7 +296,7 @@ class TabManager {
 
         // Error handling
         webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
-            console.error(`❌ Tab ${tabId} failed to load ${validatedURL}: ${errorDescription}`);
+            console.error(`Tab ${tabId} failed to load ${validatedURL}: ${errorDescription}`);
         });
     }
 
@@ -318,26 +318,26 @@ class TabManager {
     }
 
     closeTab(tabId) {
-        console.log(`🔍 Attempting to close tab ${tabId}`);
+        console.log(`Attempting to close tab ${tabId}`);
 
         const close_tab = this.tabs.get(tabId)
 
         if (!close_tab) {
-            console.error(`❌ Tab ${tabId} not found in tabs map`);
+            console.error(`Tab ${tabId} not found in tabs map`);
             console.log(`Available tabs: ${Array.from(this.tabs.keys()).join(', ')}`);
             return false;
         }
-        console.log(`🗑️ Closing tab: ${tabId} - ${close_tab.title}`);
+        console.log(`Closing tab: ${tabId} - ${close_tab.title}`);
 
         // Destroy BrowserView
         if (close_tab.browserView && !close_tab.browserView.webContents.isDestroyed()) {
-            console.log(`💥 Destroying BrowserView for tab ${tabId}`);
+            console.log(`Destroying BrowserView for tab ${tabId}`);
             close_tab.browserView.webContents.destroy();
         }
 
         // Remove from active tabs first
         this.tabs.delete(tabId);
-        console.log(`✅ Removed tab ${tabId} from tabs map`);
+        console.log(`Removed tab ${tabId} from tabs map`);
 
         // Store in recently closed (without BrowserView)
         const closedTab = { ...close_tab };
@@ -357,25 +357,25 @@ class TabManager {
 
             if (remainingTabs.length > 0) {
                 newActiveTabId = remainingTabs[0];
-                console.log(`🔀 Switching to tab ${newActiveTabId}`);
+                console.log(`Switching to tab ${newActiveTabId}`);
                 this.switchToTab(newActiveTabId);
             } else {
                 this.activeTabId = null;
                 this.mainWindow.removeBrowserView();
-                console.log('🪟 No remaining tabs, removed BrowserView');
+                console.log('No remaining tabs, removed BrowserView');
             }
         }
 
         // Send event to renderer
         if (this.mainWindow && !this.mainWindow.isDestroyed()) {
-            console.log(`📡 Sending tab-closed event for ${tabId}, new active: ${newActiveTabId}`);
+            console.log(`Sending tab-closed event for ${tabId}, new active: ${newActiveTabId}`);
             this.mainWindow.webContents.send('tab-closed', {
                 tabId: tabId,
                 newActiveTabId: newActiveTabId
             });
         }
 
-        console.log(`✅ Successfully closed tab ${tabId}`);
+        console.log(`Successfully closed tab ${tabId}`);
         return true;
     }
 
@@ -413,7 +413,7 @@ class TabManager {
         });
         this.tabs.clear();
         this.closedTabs = [];
-        console.log('🧹 TabManager destroyed');
+        console.log('TabManager destroyed');
     }
 
     getAllTabs() {
@@ -445,12 +445,12 @@ class TabManager {
                     normalizedUrl = 'http://' + normalizedUrl;
                 }
 
-                console.log(`🧅 Loading .onion site in tab ${tabId}: ${normalizedUrl}`);
+                console.log(`Loading .onion site in tab ${tabId}: ${normalizedUrl}`);
 
                 // Ensure Tor proxy is configured before loading
                 this.ensureTorProxyConfigured(tabId).then(isConfigured => {
                     if (!isConfigured) {
-                        console.error(`❌ Cannot load .onion site: Tor proxy not configured for tab ${tabId}`);
+                        console.error(`Cannot load .onion site: Tor proxy not configured for tab ${tabId}`);
 
                         // Send error to renderer
                         if (this.mainWindow && !this.mainWindow.isDestroyed()) {
@@ -466,7 +466,7 @@ class TabManager {
 
                     // Now load the URL
                     tab.browserView.webContents.loadURL(normalizedUrl).catch(err => {
-                        console.error(`❌ Failed to load .onion site ${normalizedUrl}:`, err);
+                        console.error(`Failed to load .onion site ${normalizedUrl}:`, err);
                         this.handleOnionLoadError(tabId, normalizedUrl, err);
                     });
                 });
@@ -478,9 +478,9 @@ class TabManager {
                     normalizedUrl = 'https://' + url;
                 }
 
-                console.log(`🌐 Loading URL in tab ${tabId}: ${normalizedUrl}`);
+                console.log(`Loading URL in tab ${tabId}: ${normalizedUrl}`);
                 tab.browserView.webContents.loadURL(normalizedUrl).catch(err => {
-                    console.error(`❌ Failed to load ${normalizedUrl}:`, err);
+                    console.error(`Failed to load ${normalizedUrl}:`, err);
                 });
 
                 return true;
@@ -503,13 +503,13 @@ class TabManager {
 
             if (!currentProxy.includes('SOCKS5') && !currentProxy.includes('PROXY')) {
                 // Proxy not configured, configure it
-                console.log(`🔧 Proxy not configured for tab ${tabId}, configuring now...`);
+                console.log(`Proxy not configured for tab ${tabId}, configuring now...`);
                 return await this.configureTorProxyForTab(tabId);
             }
 
             return true;
         } catch (error) {
-            console.error(`❌ Error checking proxy for tab ${tabId}:`, error);
+            console.error(`Error checking proxy for tab ${tabId}:`, error);
             return false;
         }
     }

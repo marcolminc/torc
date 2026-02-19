@@ -10,7 +10,7 @@ const { session } = require('electron');
 
 class CookieSecurity {
     constructor() {
-        console.log('🍪 CookieSecurity initialized');
+        console.log('CookieSecurity initialized');
         this.activeListeners = new Map(); // Track active listeners by session
     }
 
@@ -20,7 +20,7 @@ class CookieSecurity {
      * @param {Session} session - Electron session
      */
     async apply(level, session) {
-        console.log(`🍪 Applying cookie security level: ${level} to session:`, session ? 'exists' : 'missing');
+        console.log(`Applying cookie security level: ${level} to session:`, session ? 'exists' : 'missing');
 
         // Remove any existing listeners first
         this.removeListeners(session);
@@ -39,7 +39,7 @@ class CookieSecurity {
                 this.applyMediumSecurity(session);
         }
 
-        console.log(`✅ Cookie security level ${level} applied`);
+        console.log(`Cookie security level ${level} applied`);
         return true; // Explicit return
     }
 
@@ -47,7 +47,7 @@ class CookieSecurity {
      * Low security: No cookie restrictions
      */
     applyLowSecurity(session) {
-        console.log('🍪 Low security: No cookie restrictions');
+        console.log('Low security: No cookie restrictions');
         // No listeners needed for low security
         return true;
     }
@@ -56,10 +56,10 @@ class CookieSecurity {
      * Medium security: Block third-party cookies
      */
     applyMediumSecurity(session) {
-        console.log('🍪 Medium security: Blocking third-party cookies');
+        console.log('Medium security: Blocking third-party cookies');
 
         if (!session || !session.webRequest) {
-            console.warn('🍪 Session or webRequest API not available');
+            console.warn('Session or webRequest API not available');
             return false;
         }
 
@@ -87,7 +87,7 @@ class CookieSecurity {
                     // Remove cookie headers for third-party requests
                     const headers = { ...details.requestHeaders };
                     if (headers.cookie) {
-                        console.log(`🍪 Blocking third-party cookie to ${requestHost} from ${firstPartyHost}`);
+                        console.log(`Blocking third-party cookie to ${requestHost} from ${firstPartyHost}`);
                         delete headers.cookie;
                     }
 
@@ -97,7 +97,7 @@ class CookieSecurity {
 
                 callback({ cancel: false, requestHeaders: details.requestHeaders });
             } catch (error) {
-                console.error('🍪 Error in cookie blocking:', error);
+                console.error('Error in cookie blocking:', error);
                 callback({ cancel: false, requestHeaders: details.requestHeaders });
             }
         });
@@ -111,10 +111,10 @@ class CookieSecurity {
      * High security: Block all cookies (first-party and third-party)
      */
     applyHighSecurity(session) {
-        console.log('🍪 High security: Blocking all cookies');
+        console.log('High security: Blocking all cookies');
 
         if (!session || !session.webRequest) {
-            console.warn('🍪 Session or webRequest API not available');
+            console.warn('Session or webRequest API not available');
             return false;
         }
 
@@ -123,12 +123,12 @@ class CookieSecurity {
             try {
                 const headers = { ...details.requestHeaders };
                 if (headers.cookie) {
-                    console.log(`🍪 Blocking all outgoing cookies to ${this.extractHostname(details.url)}`);
+                    console.log(`Blocking all outgoing cookies to ${this.extractHostname(details.url)}`);
                     delete headers.cookie;
                 }
                 callback({ cancel: false, requestHeaders: headers });
             } catch (error) {
-                console.error('🍪 Error blocking outgoing cookies:', error);
+                console.error('Error blocking outgoing cookies:', error);
                 callback({ cancel: false, requestHeaders: details.requestHeaders });
             }
         });
@@ -138,12 +138,12 @@ class CookieSecurity {
             try {
                 const headers = { ...details.responseHeaders };
                 if (headers['set-cookie']) {
-                    console.log(`🍪 Blocking incoming cookies from ${this.extractHostname(details.url)}`);
+                    console.log(`Blocking incoming cookies from ${this.extractHostname(details.url)}`);
                     delete headers['set-cookie'];
                 }
                 callback({ cancel: false, responseHeaders: headers });
             } catch (error) {
-                console.error('🍪 Error blocking incoming cookies:', error);
+                console.error('Error blocking incoming cookies:', error);
                 callback({ cancel: false, responseHeaders: details.responseHeaders });
             }
         });
@@ -165,7 +165,7 @@ class CookieSecurity {
             const urlObj = new URL(url);
             return urlObj.hostname;
         } catch (error) {
-            console.warn('🍪 Failed to parse URL:', url, error);
+            console.warn('Failed to parse URL:', url, error);
             return null;
         }
     }
@@ -213,11 +213,11 @@ class CookieSecurity {
                     session.webRequest.removeListener('onHeadersReceived', listenerInfo.headersListener);
                 }
             }
-            console.log('🍪 Removed cookie security listeners');
+            console.log('Removed cookie security listeners');
             this.activeListeners.delete(session);
             return true;
         } catch (error) {
-            console.warn('🍪 Error removing listeners:', error);
+            console.warn('Error removing listeners:', error);
             return false;
         }
     }
@@ -255,7 +255,7 @@ class CookieSecurity {
             const cookies = await session.cookies.get({});
             cookieCount = cookies.length;
         } catch (error) {
-            console.log('🍪 Could not get cookies:', error.message);
+            console.log('Could not get cookies:', error.message);
         }
 
         return {
@@ -292,7 +292,7 @@ class CookieSecurity {
             }
         }
         this.activeListeners.clear();
-        console.log('🍪 CookieSecurity destroyed');
+        console.log('CookieSecurity destroyed');
     }
 }
 

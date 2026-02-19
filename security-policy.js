@@ -31,7 +31,7 @@ function applySecurityPolicy() {
         });
     });
 
-    console.log('🔒 Security policies applied');
+    console.log('Security policies applied');
 }
 
 module.exports = { applySecurityPolicy };

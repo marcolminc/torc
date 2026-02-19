@@ -96,7 +96,7 @@ function createWindow() {
     // Setup DevTools shortcut
     setupDevToolsShortcut();
 
-    console.log('✅ Window created with tab system');
+    console.log('Window created with tab system');
 }
 
 function createBrowserViewForPartition(partitionName) {
@@ -104,7 +104,7 @@ function createBrowserViewForPartition(partitionName) {
 
     // Check cache first
     if (browserViewCache.has(partitionName)) {
-        console.log(`📦 Using cached BrowserView for: ${partitionName}`);
+        console.log(`Using cached BrowserView for: ${partitionName}`);
         browserView = browserViewCache.get(partitionName);
     } else {
         // Create new BrowserView
@@ -124,7 +124,7 @@ function createBrowserViewForPartition(partitionName) {
 
         // Cache it
         browserViewCache.set(partitionName, browserView);
-        console.log(`🆕 Created and cached new BrowserView for: ${partitionName}`);
+        console.log(`Created and cached new BrowserView for: ${partitionName}`);
     }
 
     // Set the BrowserView
@@ -163,18 +163,18 @@ function setupNavigationListeners() {
 
     // Setup new listeners
     browserView.webContents.on('did-navigate', (event, url) => {
-        console.log(`🌐 Navigated to: ${url}`);
+        console.log(`Navigated to: ${url}`);
         mainWindow.webContents.send('url-changed', url);
         updateHistory(url);
     });
 
     browserView.webContents.on('did-navigate-in-page', (event, url) => {
-        console.log(`🌐 Navigated in-page to: ${url}`);
+        console.log(`Navigated in-page to: ${url}`);
         mainWindow.webContents.send('url-changed', url);
     });
 
     browserView.webContents.on('page-title-updated', (event, title) => {
-        console.log(`📝 Page title updated: ${title}`);
+        console.log(`Page title updated: ${title}`);
         mainWindow.webContents.send('page-title-changed', title);
     });
 
@@ -187,7 +187,7 @@ function setupNavigationListeners() {
         setTimeout(() => sendHistoryUpdate(), 100);
     });
 
-    console.log('✅ Navigation listeners setup for BrowserView');
+    console.log('Navigation listeners setup for BrowserView');
 }
 
 function setupDevToolsShortcut() {
@@ -247,10 +247,10 @@ async function configureTorProxy(sessionInstance = browserView?.webContents?.ses
             mainWindow.webContents.send('tor-status-changed', 'connected');
         }
 
-        console.log('✅ Tor proxy configured' + (silent ? ' silently' : ''));
+        console.log('Tor proxy configured' + (silent ? ' silently' : ''));
         return true;
     } catch (error) {
-        console.error('❌ Failed to configure Tor proxy:', error);
+        console.error('Failed to configure Tor proxy:', error);
         torConnected = false;
 
         if (!silent && mainWindow) {
@@ -271,7 +271,7 @@ function reconnectTorStatus() {
 // ==================== SECURITY LEVEL MANAGEMENT ====================
 
 async function applySecurityLevel(level, session) {
-    console.log(`🔒 Applying security level: ${level}`);
+    console.log(`Applying security level: ${level}`);
 
     try {
         // Validate level
@@ -309,7 +309,7 @@ async function applySecurityLevel(level, session) {
 
                     for (const pattern of blockedPatterns) {
                         if (url.includes(pattern)) {
-                            console.log(`🚫 Blocked: ${details.url}`);
+                            console.log(`Blocked: ${details.url}`);
                             callback({ cancel: true });
                             return;
                         }
@@ -341,14 +341,14 @@ async function applySecurityLevel(level, session) {
                     console.log('[BrowserView] Security level: ${level}');
                 `);
             } catch (jsError) {
-                console.warn('⚠️ Failed to update BrowserView security level:', jsError.message);
+                console.warn('Failed to update BrowserView security level:', jsError.message);
             }
         }
 
-        console.log(`✅ Security level ${level} applied successfully`);
+        console.log(`Security level ${level} applied successfully`);
         return true;
     } catch (error) {
-        console.error('❌ Error applying security level:', error);
+        console.error('Error applying security level:', error);
         throw error;
     }
 }
@@ -456,14 +456,14 @@ function setupTabIPCHandlers() {
 
         // Check if this exact request is already in progress
         if (tabCreationQueue.has(requestSignature)) {
-            console.log('📝 Duplicate tab request detected, returning existing promise');
+            console.log('Duplicate tab request detected, returning existing promise');
             return tabCreationQueue.get(requestSignature);
         }
 
         // Rate limiting - prevent too many tab creations
         const now = Date.now();
         if (now - lastTabRequestTime < 300) { // 300ms cooldown
-            console.warn('⏳ Tab creation rate limited');
+            console.warn('Tab creation rate limited');
             return {success: false, error: 'Too many tab requests'};
         }
 
@@ -472,14 +472,14 @@ function setupTabIPCHandlers() {
         // Create a promise for this request and store it
         const tabPromise = (async () => {
             try {
-                console.log('📝 Creating new tab with options:', options);
+                console.log('Creating new tab with options:', options);
 
                 if (typeof tabManager.createTab !== 'function') {
                     throw new Error('TabManager.createTab() method not found');
                 }
 
                 const tabId = await tabManager.createTab(options);
-                console.log(`✅ Tab created with ID: ${tabId}`);
+                console.log(`Tab created with ID: ${tabId}`);
 
                 // Wait a bit for the tab to be fully initialized
                 await new Promise(resolve => setTimeout(resolve, 50));
@@ -487,7 +487,7 @@ function setupTabIPCHandlers() {
                 const tab = safeGetTab(tabId);
 
                 if (!tab) {
-                    console.warn('⚠️ Tab not found after creation, retrying...');
+                    console.warn('Tab not found after creation, retrying...');
                     // Try one more time
                     await new Promise(resolve => setTimeout(resolve, 100));
                     const retryTab = safeGetTab(tabId);
@@ -509,7 +509,7 @@ function setupTabIPCHandlers() {
                     tab
                 };
             } catch (error) {
-                console.error('❌ Error creating tab:', error);
+                console.error('Error creating tab:', error);
                 return {
                     success: false,
                     error: error.message
@@ -763,9 +763,9 @@ function setupTabIPCHandlers() {
 
             // Mark as configured so the check passes
             tab.proxyConfigured = true;
-            console.log(`🌐 Proxy successfully applied to tab ${tabId}`);
+            console.log(`Proxy successfully applied to tab ${tabId}`);
         } catch (err) {
-            console.error(`❌ Failed to apply proxy to tab ${tabId}:`, err);
+            console.error(`Failed to apply proxy to tab ${tabId}:`, err);
         }
         await tab.browserView.webContents.loadURL(url);
         return { success: true };
@@ -896,7 +896,7 @@ function setupTabIPCHandlers() {
                 torManager = new TorManager();
             }
 
-            console.log('🧅 Starting Tor...');
+            console.log('Starting Tor...');
             if (mainWindow) {
                 mainWindow.webContents.send('tor-status-changed', 'starting');
             }
@@ -918,9 +918,9 @@ function setupTabIPCHandlers() {
                 try {
                     await circuitManager.connect();
                     await circuitManager.authenticate();
-                    console.log('✅ Circuit manager connected');
+                    console.log('Circuit manager connected');
                 } catch (error) {
-                    console.warn('⚠️ Circuit manager failed to connect:', error.message);
+                    console.warn('Circuit manager failed to connect:', error.message);
                 }
 
                 return {
@@ -989,9 +989,9 @@ function setupTabIPCHandlers() {
                 try {
                     await circuitManager.connect();
                     await circuitManager.authenticate();
-                    console.log('✅ Circuit manager reconnected');
+                    console.log('Circuit manager reconnected');
                 } catch (error) {
-                    console.warn('⚠️ Circuit manager failed to reconnect:', error.message);
+                    console.warn('Circuit manager failed to reconnect:', error.message);
                 }
 
                 return { success: true, message: 'Tor restarted successfully' };
@@ -1053,7 +1053,7 @@ function setupTabIPCHandlers() {
 
     // Security Management
     ipcMain.handle('set-security-level', async (event, level) => {
-        console.log(`🎯 Setting security level to: ${level}`);
+        console.log(`Setting security level to: ${level}`);
 
         if (!['low', 'medium', 'high'].includes(level)) {
             return {
@@ -1086,7 +1086,7 @@ function setupTabIPCHandlers() {
             };
 
         } catch (error) {
-            console.error(`❌ Error setting security level:`, error);
+            console.error(`Error setting security level:`, error);
             return {
                 success: false,
                 error: error.message,
@@ -1097,7 +1097,7 @@ function setupTabIPCHandlers() {
     });
 
     ipcMain.handle('get-security-level', () => {
-        console.log(`📡 Returning security level: ${currentSecurityLevel}`);
+        console.log(`Returning security level: ${currentSecurityLevel}`);
         return {
             level: currentSecurityLevel,
             timestamp: Date.now()
@@ -1158,7 +1158,7 @@ function setupTabIPCHandlers() {
             if (partitionName) {
                 const partitionSession = session.fromPartition(partitionName);
                 await partitionSession.clearStorageData();
-                console.log(`🍪 Cleared partition: ${partitionName}`);
+                console.log(`Cleared partition: ${partitionName}`);
             } else if (cookieIsolation) {
                 await cookieIsolation.clearAllPartitions();
             }
@@ -1217,7 +1217,7 @@ app.whenReady().then(async () => {
     // Initialize cookie managers
     cookieSecurity = new CookieSecurity();
     cookieIsolation = new CookieIsolation();
-    console.log('🚀 Application starting...');
+    console.log('Application starting...');
 
     // Apply security policies
     applySecurityPolicy();
@@ -1239,9 +1239,9 @@ app.whenReady().then(async () => {
     // Initialize Tor in background
     await (async () => {
         try {
-            console.log('🧅 Initializing Tor...');
+            console.log('Initializing Tor...');
             await torManager.start();
-            console.log('✅ Tor started successfully');
+            console.log('Tor started successfully');
 
             // Configure proxy silently on startup
             if (browserView?.webContents?.session) {
@@ -1257,9 +1257,9 @@ app.whenReady().then(async () => {
             try {
                 await circuitManager.connect();
                 await circuitManager.authenticate();
-                console.log('✅ Circuit manager connected');
+                console.log('Circuit manager connected');
             } catch (error) {
-                console.warn('⚠️ Circuit manager failed:', error.message);
+                console.warn('Circuit manager failed:', error.message);
             }
 
             // Send initial connected status
@@ -1282,7 +1282,7 @@ app.whenReady().then(async () => {
             }
 
         } catch (error) {
-            console.error('❌ Failed to start Tor:', error);
+            console.error('Failed to start Tor:', error);
             torConnected = false;
 
             if (splashWindow && !splashWindow.isDestroyed()) {

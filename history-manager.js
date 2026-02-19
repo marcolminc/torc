@@ -45,9 +45,8 @@ class HistoryEntry {
     generateFaviconUrl(url) {
         try {
             if (url.includes('.onion')) {
-                // Return a local asset or a generic onion icon string
-                // Do not attempt to fetch from clear-net resolvers
-                return '🧅'; // Or a base64 encoded string of an onion logo
+                // Return a local asset rather than attempting to fetch from clear-net resolvers
+                return '🧅';
             }
             return `https://www.google.com/s2/favicons?domain=${new URL(url).hostname}`;
         } catch {
@@ -120,9 +119,9 @@ class HistoryManager {
         try {
             await this.loadHistory();
             this.cleanOldEntries();
-            console.log('✅ History Manager initialized');
+            console.log('History Manager initialized');
         } catch (error) {
-            console.error('❌ Failed to initialize History Manager:', error);
+            console.error('Failed to initialize History Manager:', error);
         }
     }
 
@@ -155,7 +154,7 @@ class HistoryManager {
                     favicon: entry.favicon
                 }));
 
-            console.log(`📚 Loaded ${this.state.complete.length} history entries`);
+            console.log(`Loaded ${this.state.complete.length} history entries`);
         } catch (error) {
             if (error.code !== 'ENOENT') {
                 console.error('Failed to load history:', error);
@@ -190,7 +189,7 @@ class HistoryManager {
             // Move temp file to actual file (atomic operation)
             await fs.rename(tempPath, this.historyFilePath);
 
-            console.log(`💾 Saved history (${this.state.complete.length} entries)`);
+            console.log(`Saved history (${this.state.complete.length} entries)`);
         } catch (error) {
             console.error('Failed to save history:', error);
         } finally {
@@ -214,7 +213,7 @@ class HistoryManager {
             return null;
         }
 
-        console.log(`📝 Adding to history: ${url}`);
+        console.log(`Adding to history: ${url}`);
 
         // Update navigation stack
         if (this.state.navigation.current && this.state.navigation.current !== url) {
@@ -410,7 +409,7 @@ class HistoryManager {
 
         const removed = oldCount - this.state.complete.length;
         if (removed > 0) {
-            console.log(`🧹 Cleaned ${removed} old history entries`);
+            console.log(`Cleaned ${removed} old history entries`);
             this.saveHistory(); // Save after cleaning
         }
     }

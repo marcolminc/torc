@@ -85,13 +85,13 @@ class TorManager {
                 const controlAvailable = await this.isPortAvailable(this.controlPort);
 
                 if (!socksAvailable || !controlAvailable) {
-                    console.log('⚠️ Tor ports already in use, assuming Tor is already running');
+                    console.log('Tor ports already in use, assuming Tor is already running');
                     this.torReady = true;
                     resolve({ alreadyRunning: true });
                     return;
                 }
 
-                console.log('🧅 Starting embedded Tor daemon...');
+                console.log('Starting embedded Tor daemon...');
 
                 // Tor configuration arguments
                 const torArgs = [
@@ -128,7 +128,7 @@ class TorManager {
 
                         // Check for bootstrap completion
                         if (progress === 100) {
-                            console.log('✅ Tor is ready!');
+                            console.log('Tor is ready!');
                             this.torReady = true;
                             resolve({ success: true });
                         }
@@ -165,7 +165,7 @@ class TorManager {
     // Stop Tor daemon
     stop() {
         if (this.torProcess) {
-            console.log('🛑 Stopping Tor daemon...');
+            console.log('Stopping Tor daemon...');
             this.torProcess.kill();
             this.torProcess = null;
             this.torReady = false;

@@ -3,7 +3,7 @@ const { session } = require('electron');
 const MAX_ACTIVE_PARTITIONS = 10;
 class CookieIsolation {
     constructor() {
-        console.log('🍪 CookieIsolation initialized');
+        console.log('CookieIsolation initialized');
         this.currentPartition = null;
         this.partitionCache = new Map();
         this.activePartitions = new Map(); // Track active partition sessions
@@ -15,7 +15,7 @@ class CookieIsolation {
      */
     setMainWindow(window) {
         this.mainWindow = window;
-        console.log('🍪 Main window reference set');
+        console.log('Main window reference set');
     }
 
     /**
@@ -42,7 +42,7 @@ class CookieIsolation {
             }
 
             const partitionName = `persist:tor-${Math.abs(hash)}`;
-            console.log(`🍪 Partition for ${origin}: ${partitionName}`);
+            console.log(`Partition for ${origin}: ${partitionName}`);
 
             // Cache it
             this.partitionCache.set(origin, partitionName);
@@ -52,7 +52,7 @@ class CookieIsolation {
 
             return partitionName;
         } catch (error) {
-            console.error('🍪 Failed to create partition:', error);
+            console.error('Failed to create partition:', error);
             const defaultPartition = 'persist:tor-default';
             this.setCurrentPartition(defaultPartition);
             return defaultPartition;
@@ -64,7 +64,7 @@ class CookieIsolation {
      */
     setCurrentPartition(partitionName) {
         this.currentPartition = partitionName;
-        console.log(`🍪 Current partition set to: ${partitionName}`);
+        console.log(`Current partition set to: ${partitionName}`);
 
         // Clean up old partitions if we have too many
         if (this.activePartitions.size > MAX_ACTIVE_PARTITIONS) {
@@ -77,7 +77,7 @@ class CookieIsolation {
                 const partitionSession = session.fromPartition(partitionName);
                 this.activePartitions.set(partitionName, partitionSession);
             } catch (error) {
-                console.error(`🍪 Failed to get session for partition ${partitionName}:`, error);
+                console.error(`Failed to get session for partition ${partitionName}:`, error);
             }
         }
     }
@@ -106,7 +106,7 @@ class CookieIsolation {
         toRemove.forEach(key => {
             if (key !== this.currentPartition) {
                 this.activePartitions.delete(key);
-                console.log(`🍪 Removed inactive partition from cache: ${key}`);
+                console.log(`Removed inactive partition from cache: ${key}`);
             }
         });
     }
@@ -115,7 +115,7 @@ class CookieIsolation {
      * Apply isolation based on security level
      */
     async apply(level, session) {
-        console.log(`🍪 Applying cookie isolation level: ${level}`);
+        console.log(`Applying cookie isolation level: ${level}`);
 
         // For now, just track the level
         // Real isolation happens in getPartitionForUrl() and setCurrentPartition()
@@ -126,7 +126,7 @@ class CookieIsolation {
      * Clear all partitions
      */
     async clearAllPartitions() {
-        console.log('🍪 Clearing all partitions...');
+        console.log('Clearing all partitions...');
 
         for (const [origin, partitionName] of this.partitionCache) {
             try {
@@ -134,16 +134,16 @@ class CookieIsolation {
                 await partitionSession.clearStorageData({
                     storages: ['cookies', 'localstorage', 'indexdb', 'websql', 'shadercache', 'serviceworkers']
                 });
-                console.log(`🍪 Cleared partition: ${partitionName}`);
+                console.log(`Cleared partition: ${partitionName}`);
             } catch (error) {
-                console.error(`🍪 Failed to clear partition ${partitionName}:`, error);
+                console.error(`Failed to clear partition ${partitionName}:`, error);
             }
         }
 
         this.partitionCache.clear();
         this.activePartitions.clear();
         this.currentPartition = null;
-        console.log('🍪 All partitions cleared');
+        console.log('All partitions cleared');
     }
 
     /**

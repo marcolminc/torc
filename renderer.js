@@ -335,9 +335,9 @@ const TorBrowser = (() => {
             elements.newTabBtn = document.getElementById('newTabBtn');
             elements.tabOverflowBtn = document.getElementById('tabOverflowBtn');
 
-            console.log('✅ DOM elements initialized');
+            console.log('DOM elements initialized');
         } catch (error) {
-            console.error('❌ Error initializing DOM elements:', error);
+            console.error('Error initializing DOM elements:', error);
         }
     }
 
@@ -348,15 +348,15 @@ const TorBrowser = (() => {
         try {
             if (window.electronAPI) {
                 state.electronAPI = window.electronAPI;
-                console.log('✅ Electron API detected');
+                console.log('Electron API detected');
                 return true;
             } else {
-                console.warn('⚠️ Electron API not found, using mock API');
+                console.warn('Electron API not found, using mock API');
                 state.electronAPI = createMockAPI();
                 return false;
             }
         } catch (error) {
-            console.error('❌ Error initializing Electron API:', error);
+            console.error('Error initializing Electron API:', error);
             state.electronAPI = createMockAPI();
             return false;
         }
@@ -596,7 +596,7 @@ const TorBrowser = (() => {
         if (!state.electronAPI) return;
 
         if (!state.tabs.has(tabId)) {
-            console.error(`❌ Tab ${tabId} not found in tabs map`);
+            console.error(`Tab ${tabId} not found in tabs map`);
             console.log(`Available tabs: ${Array.from(this.tabs.keys()).join(', ')}`);
             return false;
         }
@@ -850,7 +850,7 @@ const TorBrowser = (() => {
      * Start Tor daemon
      */
     async function startTorDaemon() {
-        console.log('🔄 Starting Tor daemon...');
+        console.log('Starting Tor daemon...');
 
         if (!state.electronAPI) {
             showNotification('Electron API not available', 'error');
@@ -873,10 +873,10 @@ const TorBrowser = (() => {
             const result = await state.electronAPI.startTor();
 
             if (result.success) {
-                console.log('✅ Tor started successfully:', result.message);
+                console.log('Tor started successfully:', result.message);
                 showNotification('Tor started successfully!', 'success');
             } else {
-                console.error('❌ Failed to start Tor:', result.error);
+                console.error('Failed to start Tor:', result.error);
                 showNotification(`Failed to start Tor: ${result.error}`, 'error');
 
                 if (elements.status) {
@@ -884,10 +884,10 @@ const TorBrowser = (() => {
                 }
             }
         } catch (error) {
-            console.error('❌ Error starting Tor:', error);
+            console.error('Error starting Tor:', error);
 
             if (elements.status) {
-                elements.status.textContent = '❌ Tor Failed';
+                elements.status.textContent = 'Tor Failed';
             }
 
             showNotification(`Error starting Tor: ${error.message}`, 'error');
@@ -909,7 +909,7 @@ const TorBrowser = (() => {
      * Stop Tor daemon
      */
     async function stopTorDaemon() {
-        console.log('🛑 Stopping Tor daemon...');
+        console.log('Stopping Tor daemon...');
 
         if (!state.electronAPI) {
             showNotification('Electron API not available', 'error');
@@ -932,10 +932,10 @@ const TorBrowser = (() => {
             const result = await state.electronAPI.stopTor();
 
             if (result.success) {
-                console.log('✅ Tor stopped successfully');
+                console.log('Tor stopped successfully');
                 showNotification('Tor stopped successfully', 'success');
             } else {
-                console.error('❌ Failed to stop Tor:', result.error);
+                console.error('Failed to stop Tor:', result.error);
                 showNotification(`Failed to stop Tor: ${result.error}`, 'error');
 
                 if (elements.status) {
@@ -943,10 +943,10 @@ const TorBrowser = (() => {
                 }
             }
         } catch (error) {
-            console.error('❌ Error stopping Tor:', error);
+            console.error('Error stopping Tor:', error);
 
             if (elements.status) {
-                elements.status.textContent = '❌ Tor Error';
+                elements.status.textContent = 'Tor Error';
             }
 
             showNotification(`Error stopping Tor: ${error.message}`, 'error');
@@ -968,7 +968,7 @@ const TorBrowser = (() => {
      * Request new Tor identity
      */
     async function requestNewIdentity() {
-        console.log('🆔 Requesting new Tor identity...');
+        console.log('Requesting new Tor identity...');
 
         if (!state.electronAPI) {
             showNotification('Electron API not available', 'error');
@@ -990,14 +990,14 @@ const TorBrowser = (() => {
             const result = await state.electronAPI.newIdentity();
 
             if (result.success) {
-                console.log('✅ New identity created');
+                console.log('New identity created');
                 showNotification('New Tor identity created!', 'success');
             } else {
-                console.error('❌ Failed to create new identity:', result.error);
+                console.error('Failed to create new identity:', result.error);
                 showNotification(`Failed to create new identity: ${result.error}`, 'error');
             }
         } catch (error) {
-            console.error('❌ Error creating new identity:', error);
+            console.error('Error creating new identity:', error);
             showNotification(`Error creating new identity: ${error.message}`, 'error');
         } finally {
             setTimeout(() => {
@@ -1051,12 +1051,12 @@ const TorBrowser = (() => {
      * Set security level
      */
     async function setSecurityLevel(level) {
-        console.log(`🔒 UI: Setting security level to: ${level}`);
-        console.log(`🔒 Current level: ${state.currentSecurityLevel}`);
+        console.log(`UI: Setting security level to: ${level}`);
+        console.log(`Current level: ${state.currentSecurityLevel}`);
 
         // Don't do anything if already at this level
         if (state.currentSecurityLevel === level) {
-            console.log(`🔒 Already at security level: ${level}`);
+            console.log(`Already at security level: ${level}`);
             showNotification(`Already at ${level.toUpperCase()} security`, 'info');
             return true;
         }
@@ -1072,32 +1072,32 @@ const TorBrowser = (() => {
 
         try {
             if (!state.electronAPI) {
-                console.error('❌ Electron API not available');
+                console.error('Electron API not available');
                 throw new Error('Electron API not available');
             }
 
-            console.log(`🔒 Calling electronAPI.setSecurityLevel('${level}')`);
+            console.log(`Calling electronAPI.setSecurityLevel('${level}')`);
 
             // Test if IPC channel exists by making a simpler call first
-            console.log('🔒 Testing IPC connection with getSecurityLevel...');
+            console.log('Testing IPC connection with getSecurityLevel...');
             try {
                 const testResult = await state.electronAPI.getSecurityLevel();
-                console.log('🔒 IPC test successful:', testResult);
+                console.log('IPC test successful:', testResult);
             } catch (testError) {
-                console.error('❌ IPC test failed:', testError);
+                console.error('IPC test failed:', testError);
             }
 
             // Create a proper timeout that we can clear
             let timeoutId;
             const timeoutPromise = new Promise((_, reject) => {
                 timeoutId = setTimeout(() => {
-                    console.error('❌ IPC timeout - main process not responding');
+                    console.error('IPC timeout - main process not responding');
                     reject(new Error('IPC timeout after 3 seconds'));
                 }, 3000);
             });
 
             const ipcPromise = state.electronAPI.setSecurityLevel(level);
-            console.log('🔒 IPC promise created, awaiting response...');
+            console.log('IPC promise created, awaiting response...');
 
             // Use Promise.race but make sure to clear timeout if IPC resolves first
             const result = await Promise.race([ipcPromise, timeoutPromise]);
@@ -1105,10 +1105,10 @@ const TorBrowser = (() => {
             // Clear the timeout since we got a response
             clearTimeout(timeoutId);
 
-            console.log(`🔒 IPC Result received:`, result);
+            console.log(`IPC Result received:`, result);
 
             if (result && result.success) {
-                console.log(`✅ Security level change successful: ${level}`);
+                console.log(`Security level change successful: ${level}`);
 
                 // Update UI immediately
                 state.currentSecurityLevel = level;
@@ -1129,7 +1129,7 @@ const TorBrowser = (() => {
             } else {
                 // Handle failed result
                 const errorMsg = result ? result.error : 'Unknown error';
-                console.error(`❌ IPC returned failure: ${errorMsg}`);
+                console.error(`IPC returned failure: ${errorMsg}`);
 
                 // Rollback on failure
                 state.currentSecurityLevel = previousLevel;
@@ -1147,7 +1147,7 @@ const TorBrowser = (() => {
                 return false;
             }
         } catch (error) {
-            console.error('❌ Error setting security level:', error);
+            console.error('Error setting security level:', error);
 
             // Rollback on error
             state.currentSecurityLevel = previousLevel;
@@ -1170,7 +1170,7 @@ const TorBrowser = (() => {
      * Clear browser cache
      */
     async function clearCache() {
-        console.log('🗑️ Clearing cache...');
+        console.log('Clearing cache...');
 
         if (!state.electronAPI) {
             showNotification('Electron API not available', 'error');
@@ -1186,7 +1186,7 @@ const TorBrowser = (() => {
                 showNotification(`Failed to clear cache: ${result.error}`, 'error');
             }
         } catch (error) {
-            console.error('❌ Error clearing cache:', error);
+            console.error('Error clearing cache:', error);
             showNotification(`Error clearing cache: ${error.message}`, 'error');
         }
     }
@@ -1195,7 +1195,7 @@ const TorBrowser = (() => {
      * Clear browser cookies
      */
     async function clearCookies() {
-        console.log('🍪 Clearing cookies...');
+        console.log('Clearing cookies...');
 
         if (!state.electronAPI) {
             showNotification('Electron API not available', 'error');
@@ -1211,7 +1211,7 @@ const TorBrowser = (() => {
                 showNotification(`Failed to clear cookies: ${result.error}`, 'error');
             }
         } catch (error) {
-            console.error('❌ Error clearing cookies:', error);
+            console.error('Error clearing cookies:', error);
             showNotification(`Error clearing cookies: ${error.message}`, 'error');
         }
     }
@@ -1437,7 +1437,7 @@ const TorBrowser = (() => {
         // Dashboard button
         if (elements.dashboardBtn) {
             elements.dashboardBtn.addEventListener('click', async () => {
-                console.log('📊 Opening dashboard...');
+                console.log('Opening dashboard...');
 
                 // Store original button state
                 const originalText = elements.dashboardBtn.textContent;
@@ -1469,10 +1469,10 @@ const TorBrowser = (() => {
                         state.dashboardOpen = true;
                         updateDashboardDisplay();
                         updatePreviousState(); // Set initial state snapshot
-                        console.log('✅ Dashboard opened');
+                        console.log('Dashboard opened');
                     }
                 } catch (error) {
-                    console.error('❌ Error opening dashboard:', error);
+                    console.error('Error opening dashboard:', error);
                     showNotification('Failed to open dashboard', 'error');
                     // Try to restore BrowserView on error
                     try {
@@ -1502,7 +1502,7 @@ const TorBrowser = (() => {
                     // Ensure dashboard button is restored
                     if (elements.dashboardBtn) {
                         elements.dashboardBtn.disabled = false;
-                        elements.dashboardBtn.textContent = '📊 Dashboard';
+                        elements.dashboardBtn.textContent = 'Dashboard';
                     }
                 }
             });
@@ -1518,7 +1518,7 @@ const TorBrowser = (() => {
                     // Ensure dashboard button is restored
                     if (elements.dashboardBtn) {
                         elements.dashboardBtn.disabled = false;
-                        elements.dashboardBtn.textContent = '📊 Dashboard';
+                        elements.dashboardBtn.textContent = 'Dashboard';
                     }
                 }
             });
@@ -1535,7 +1535,7 @@ const TorBrowser = (() => {
                     // Ensure dashboard button is restored
                     if (elements.dashboardBtn) {
                         elements.dashboardBtn.disabled = false;
-                        elements.dashboardBtn.textContent = '📊 Dashboard';
+                        elements.dashboardBtn.textContent = 'Dashboard';
                     }
                 }
             });
@@ -1799,11 +1799,11 @@ const TorBrowser = (() => {
         state.electronAPI.onSecurityLevelChanged((level) => {
             // Skip if we're in the middle of changing the level ourselves
             if (state.isChangingSecurityLevel) {
-                console.log(`🔒 Skipping event handler (change in progress): ${level}`);
+                console.log(`Skipping event handler (change in progress): ${level}`);
                 return;
             }
 
-            console.log('🎯 Security level changed event received:', level);
+            console.log('Security level changed event received:', level);
 
             // Update state
             state.currentSecurityLevel = level;
@@ -1826,7 +1826,7 @@ const TorBrowser = (() => {
             // Show success notification
             showNotification(`Security level changed to ${level.toUpperCase()}!`, 'success');
 
-            console.log(`✅ UI updated to security level: ${level}`);
+            console.log(`UI updated to security level: ${level}`);
 
             // Update state snapshot
             updatePreviousState();
@@ -1945,7 +1945,7 @@ const TorBrowser = (() => {
             }
         });
 
-        console.log('✅ Electron event handlers setup complete');
+        console.log('Electron event handlers setup complete');
     }
 
     /**
@@ -2055,7 +2055,7 @@ const TorBrowser = (() => {
      * Initialize the application
      */
     async function initialize() {
-        console.log('🚀 Initializing Tor Browser...');
+        console.log('Initializing Tor Browser...');
 
         try {
             // Add notification styles
@@ -2103,9 +2103,9 @@ const TorBrowser = (() => {
             setupElectronEventHandlers();
             setupKeyboardShortcuts();
 
-            console.log('✅ Tor Browser initialized successfully');
+            console.log('Tor Browser initialized successfully');
         } catch (error) {
-            console.error('❌ Failed to initialize Tor Browser:', error);
+            console.error('Failed to initialize Tor Browser:', error);
             showNotification(`Failed to initialize: ${error.message}`, 'error');
         }
     }
