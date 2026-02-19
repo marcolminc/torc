@@ -64,7 +64,7 @@ class CookieSecurity {
         }
 
         // Block third-party cookies using webRequest API
-        const listener = session.webRequest.onBeforeSendHeaders((details, callback) => {
+        session.webRequest.onBeforeSendHeaders((details, callback) => {
             try {
                 // Extract URLs
                 const requestUrl = details.url;
@@ -119,7 +119,7 @@ class CookieSecurity {
         }
 
         // Block all cookies using webRequest API
-        const beforeListener = session.webRequest.onBeforeSendHeaders((details, callback) => {
+        session.webRequest.onBeforeSendHeaders((details, callback) => {
             try {
                 const headers = { ...details.requestHeaders };
                 if (headers.cookie) {
@@ -134,7 +134,7 @@ class CookieSecurity {
         });
 
         // Also block incoming Set-Cookie headers
-        const headersListener = session.webRequest.onHeadersReceived((details, callback) => {
+        session.webRequest.onHeadersReceived((details, callback) => {
             try {
                 const headers = { ...details.responseHeaders };
                 if (headers['set-cookie']) {
@@ -185,12 +185,10 @@ class CookieSecurity {
         }
 
         // Localhost variations
-        if ((host1 === 'localhost' || host1 === '127.0.0.1') &&
-            (host2 === 'localhost' || host2 === '127.0.0.1')) {
-            return true;
-        }
+        return (host1 === 'localhost' || host1 === '127.0.0.1') &&
+            (host2 === 'localhost' || host2 === '127.0.0.1');
 
-        return false;
+
     }
 
     /**
